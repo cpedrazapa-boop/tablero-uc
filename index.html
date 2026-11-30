@@ -507,8 +507,8 @@ footer{font-size:calc(.8*var(--u));color:var(--mut);display:flex;justify-content
       <div class="ctl"><button id="pSolo" class="on">Solo pendientes</button><button id="pXl" title="Descargar la lista en Excel">⬇ Descargar Excel</button><input id="pBus" placeholder="Buscar nombre o evaluador…"><button id="pAsig" title="Subir el archivo CALENDARIZACIÓN (.xlsx) con las hojas PRE RUTA, RUTA y POST RUTA">⬆ Cargar asignación</button><input type="file" id="pAsigF" accept=".xlsx,.xls" hidden><button id="pAsigQ" style="display:none" title="Dejar de usar el archivo cargado en este equipo">✕ Quitar archivo cargado</button></div>
     </div>
     <div class="panel"><h2 id="ptit">Operativos por evaluar — Pre Ruta · Ruta · Post Ruta</h2>
-      <div class="ptw"><table class="pt"><thead><tr><th>Operativo</th><th class="c">Pre Ruta</th><th class="c">Ruta</th><th class="c">Post Ruta</th><th class="f">Faltan</th></tr></thead><tbody id="pbody"></tbody></table></div>
-      <div class="legend"><span style="--c:var(--ok)">evaluado (fecha)</span><span style="--c:var(--bad)">pendiente (evaluador asignado)</span><span style="--c:transparent">· — = no asignado en el mes ·</span><span style="--c:transparent" id="pAsigEst"></span></div></div>
+      <div class="ptw"><table class="pt"><thead><tr><th>Evaluado (operativo)</th><th class="c">Pre Ruta · evaluador</th><th class="c">Ruta · evaluador</th><th class="c">Post Ruta · evaluador</th><th class="f">Faltan</th></tr></thead><tbody id="pbody"></tbody></table></div>
+      <div class="legend"><span style="--c:var(--ok)">✓ ya evaluado (fecha)</span><span style="--c:var(--bad)">○ pendiente · nombre = evaluador que debe hacer la OWD</span><span style="--c:transparent">· — = no asignado en el mes ·</span><span style="--c:transparent" id="pAsigEst"></span></div></div>
   </section>
 </main>
 <footer><span id="src">Fuente: —</span><span id="clock"></span></footer>
