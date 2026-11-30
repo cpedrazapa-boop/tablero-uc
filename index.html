@@ -376,6 +376,28 @@ footer{font-size:calc(.8*var(--u));color:var(--mut);display:flex;justify-content
   #v-resumen .kpi{grid-column:span 1!important}
   #v-resumen .span2{grid-column:1 / -1!important}
 }
+/* ===== Pendientes por evaluar (operativos UC) ===== */
+#v-pend{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+.pk{display:flex;gap:calc(1.1*var(--u));align-items:stretch}
+.pk .panel{flex:1;padding:calc(.9*var(--u)) calc(1.2*var(--u))}
+.pk .v{font-size:calc(2.6*var(--u));font-weight:800;line-height:1.1}
+.pk .s{font-size:calc(.85*var(--u));color:var(--mut)}
+.pk .ctl{flex:0 0 auto;display:flex;flex-direction:column;gap:calc(.5*var(--u));justify-content:center}
+.pk .ctl button{font:inherit;font-size:calc(.9*var(--u));font-weight:700;background:var(--card2,#1c2430);color:var(--txt);border:1px solid var(--line);border-radius:999px;padding:calc(.45*var(--u)) calc(1*var(--u));cursor:pointer}
+.pk .ctl button.on{border-color:var(--acc);color:var(--acc)}
+.pk .ctl input{font:inherit;font-size:calc(.9*var(--u));background:transparent;color:var(--txt);border:1px solid var(--line);border-radius:999px;padding:calc(.45*var(--u)) calc(1*var(--u));outline:none;width:calc(16*var(--u))}
+.ptw{overflow-y:auto;scrollbar-width:thin;flex:1}
+.pt{width:100%;border-collapse:separate;border-spacing:0 calc(.3*var(--u));font-size:calc(.95*var(--u))}
+.pt th{position:sticky;top:0;background:var(--panel);color:var(--mut);font-weight:700;text-align:left;padding:calc(.4*var(--u)) calc(.6*var(--u));font-size:calc(.8*var(--u));text-transform:uppercase;letter-spacing:.04em;z-index:1}
+.pt th.c,.pt td.c{text-align:center;width:16%}
+.pt td{padding:calc(.45*var(--u)) calc(.6*var(--u));border-top:1px solid var(--line)}
+.pt td.n b{display:block;font-weight:700}.pt td.n small{color:var(--mut);font-size:calc(.78*var(--u))}
+.pt td.f{text-align:right;font-weight:800;width:8%}
+.st{display:inline-block;min-width:70%;border-radius:999px;padding:calc(.25*var(--u)) calc(.6*var(--u));font-weight:700;font-size:calc(.85*var(--u))}
+.st.ok{background:color-mix(in srgb,var(--ok) 22%,transparent);color:var(--ok)}
+.st.pe{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad);border:1px dashed var(--bad)}
+.st.na{color:var(--mut)}
+@media (max-aspect-ratio: 5/4){.pk{flex-wrap:wrap}.pk .panel{flex:1 1 40%}}
 </style>
 </head>
 <body>
@@ -394,6 +416,7 @@ footer{font-size:calc(.8*var(--u));color:var(--mut);display:flex;justify-content
     <button data-v="owd">OWD</button>
     <button data-v="hall">Hallazgos</button>
     <button data-v="eval">Evaluados</button>
+    <button data-v="pend">Pendientes</button>
     <button id="fs" title="Pantalla completa">⛶</button>
   </div>
 </header>
@@ -474,6 +497,18 @@ footer{font-size:calc(.8*var(--u));color:var(--mut);display:flex;justify-content
     <div class="panel" id="acKpi"><h2 id="aktit">Por indicador</h2><div class="rows scroll" id="akpi"></div></div>
     <div class="panel" id="acIns"><h2 id="aitit">Reflexiones</h2><div class="hl" id="ains"></div></div>
   </div>
+  </section>
+  <section class="view" id="v-pend">
+    <div class="pk">
+      <div class="panel"><h2>Operativos en cronograma</h2><div class="v" id="pk1">–</div><div class="s" id="pk1s"></div></div>
+      <div class="panel"><h2>Con las 3 OWD completas</h2><div class="v" id="pk2" style="color:var(--ok)">–</div><div class="s" id="pk2s"></div></div>
+      <div class="panel"><h2>Con OWD pendientes</h2><div class="v" id="pk3" style="color:var(--bad)">–</div><div class="s" id="pk3s"></div></div>
+      <div class="panel"><h2>OWD pendientes</h2><div class="v" id="pk4" style="color:var(--warn)">–</div><div class="s" id="pk4s"></div></div>
+      <div class="ctl"><button id="pSolo" class="on">Solo pendientes</button><input id="pBus" placeholder="Buscar nombre o evaluador…"></div>
+    </div>
+    <div class="panel"><h2 id="ptit">Operativos por evaluar — Pre Ruta · Ruta · Post Ruta</h2>
+      <div class="ptw"><table class="pt"><thead><tr><th>Operativo</th><th class="c">Pre Ruta</th><th class="c">Ruta</th><th class="c">Post Ruta</th><th class="f">Faltan</th></tr></thead><tbody id="pbody"></tbody></table></div>
+      <div class="legend"><span style="--c:var(--ok)">evaluado (fecha)</span><span style="--c:var(--bad)">pendiente (evaluador asignado)</span><span style="--c:transparent">· — = no asignado en el cronograma del mes · fuente: pestaña Cronograma</span></div></div>
   </section>
 </main>
 <footer><span id="src">Fuente: —</span><span id="clock"></span></footer>
@@ -1265,7 +1300,7 @@ $("#opx").addEventListener("click",()=>{SEL_OP=null;touch();render()});
 document.addEventListener("click",e=>{const h=e.target.closest(".h:not(.ins)");if(!h)return;const o=!h.classList.contains("open");
   h.parentElement.querySelectorAll(".h.open").forEach(x=>x.classList.remove("open"));if(o)h.classList.add("open");touch()});
 /* navegación táctil + rotación */
-const views=["resumen","owd","hall","eval"];let cur=0,pausa=0;
+const views=["resumen","owd","hall","eval","pend"];let cur=0,pausa=0;
 const touch=()=>pausa=Date.now()+CONFIG.PAUSA_TOQUE_SEG*1000;
 function show(v){cur=views.indexOf(v);$("#rfpan")?.classList.remove("on");$("#rfdim")?.classList.remove("on");document.querySelectorAll(".view").forEach(x=>x.classList.toggle("on",x.id==="v-"+v));
   document.querySelectorAll("#vbtns button[data-v]").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
@@ -1298,6 +1333,52 @@ $("#tgTheme").onclick=e=>{e.stopPropagation();LIGHT=!LIGHT;save("tablero_light",
 paintToggles();
 setInterval(()=>{if(AUTO&&Date.now()>pausa){if(SEL_OP||SEL_PR||SEL_EV||S5P||S5A||S5S!=null||X5||XV||XW||RX||RMES||Object.values(ACF).some(v=>v!=null)){SEL_OP=null;SEL_PR=null;SEL_EV=null;S5P=null;S5A=null;S5S=null;X5=false;XV=false;XW=false;RX=null;RMES=null;ACF=ACF0();$("#v-acc").scrollTop=0;render()}show(views[(cur+1)%views.length])}},Math.max(CONFIG.ROTATE_SEG,5)*1000);
 setInterval(()=>$("#clock").textContent=new Date().toLocaleString("es-CO",{weekday:"long",day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"}),1000);
+
+/* ===== Pendientes por evaluar: operativos del cronograma vs. OWD ejecutadas (Pre Ruta, Ruta, Post Ruta) ===== */
+let P_SOLO=true, P_BUS="";
+const P_PROC=[["pre ruta","Pre Ruta"],["ruta","Ruta"],["post ruta","Post Ruta"]];
+const pKey=s=>{const k=norm(s).replace(/\s*\d+$/,"").replace(/(pre|post) ?ruta/,"$1 ruta").replace(/^ruta\d*$/,"ruta");return k};
+const pLt=s=>norm(s).replace(/[^a-zñ ]/g," ").replace(/\s+/g," ").trim();
+const pLev1=(a,b)=>{if(Math.abs(a.length-b.length)>1)return false;let i=0,j=0,d=0;while(i<a.length&&j<b.length){if(a[i]===b[j]){i++;j++;continue}if(++d>1)return false;if(a.length>b.length)i++;else if(b.length>a.length)j++;else{i++;j++}}return d+(a.length-i)+(b.length-j)<=1};
+const pTk=(a,b)=>a===b||(a.length>3&&b.startsWith(a.slice(0,4)))||(b.length>3&&a.startsWith(b.slice(0,4)))||(a.length>=5&&b.length>=5&&pLev1(a,b));
+const pSub=(A,B)=>A.length>0&&A.every(x=>B.some(y=>pTk(x,y)));
+const pNm=(s,f)=>{const A=pLt(s).split(" ").filter(x=>x.length>1),B=pLt(f).split(" ").filter(x=>x.length>1);return pSub(A,B)||(B.length>=2&&pSub(B,A))};
+function renderPend(){
+  const d=DATA;if(!d)return;
+  const dates=d.evals.map(e=>parseDate(e.fecha)).filter(Boolean);
+  let Y,M;if(CONFIG.MES){[Y,M]=CONFIG.MES.split("-").map(Number);M--}else{const mx=dates.length?new Date(Math.max(...dates)):new Date();Y=mx.getFullYear();M=mx.getMonth()}
+  const inAg=a=>AG==="Todas"||a===AG;
+  const fd=f=>{const x=parseDate(f);return x?x.getDate()+"-"+MESES[x.getMonth()].slice(0,3):""};
+  const EV=d.evals.filter(e=>{const f=parseDate(e.fecha);return f&&f.getFullYear()===Y&&f.getMonth()===M&&inAg(e.agencia)&&P_PROC.some(([k])=>pKey(e.proceso)===k)});
+  const cr=(d.crono||[]).filter(r=>num(r.mes)===M+1&&num(r.ano||r.anio)===Y&&inAg(r.cd)&&String(r.evaluado||"").trim()&&P_PROC.some(([k])=>pKey(r.proceso)===k));
+  // una fila por operativo (CD + nombre)
+  const O=new Map();
+  for(const r of cr){const n=r.evaluado.trim(),k=r.cd+"|"+pLt(n);
+    if(!O.has(k))O.set(k,{cd:r.cd,n,cargo:String(r.cargo||"").trim(),p:{}});
+    const o=O.get(k),pk=pKey(r.proceso);if(!o.cargo&&r.cargo)o.cargo=String(r.cargo).trim();
+    (o.p[pk]=o.p[pk]||{ev:new Set(),hecho:null}).ev.add(String(r.evaluador||"").trim())}
+  for(const o of O.values())for(const [pk,x] of Object.entries(o.p)){
+    const hits=EV.filter(e=>e.agencia===o.cd&&pKey(e.proceso)===pk&&pNm(o.n,e.evaluado)).sort((a,b)=>parseDate(a.fecha)-parseDate(b.fecha));
+    if(hits.length)x.hecho=hits[0]}
+  let rows=[...O.values()].map(o=>{const asig=Object.keys(o.p).length,hechas=Object.values(o.p).filter(x=>x.hecho).length;return{...o,asig,falta:asig-hechas}});
+  const tot=rows.length,comp=rows.filter(r=>r.falta===0).length,pend=tot-comp,owdP=rows.reduce((a,r)=>a+r.falta,0),owdA=rows.reduce((a,r)=>a+r.asig,0);
+  $("#pk1").textContent=tot;$("#pk1s").textContent=`${owdA} OWD asignadas en ${MESES[M]} ${Y}`;
+  $("#pk2").textContent=comp;$("#pk2s").textContent=tot?`${Math.round(comp/tot*100)}% de los operativos`:"";
+  $("#pk3").textContent=pend;$("#pk3s").textContent=tot?`${Math.round(pend/tot*100)}% de los operativos`:"";
+  $("#pk4").textContent=owdP;$("#pk4s").textContent=owdA?`de ${owdA} · ${Math.round((owdA-owdP)/owdA*100)}% ejecutado`:"";
+  if(P_SOLO)rows=rows.filter(r=>r.falta>0);
+  if(P_BUS){const q=norm(P_BUS);rows=rows.filter(r=>norm(r.n).includes(q)||norm(r.cargo).includes(q)||Object.values(r.p).some(x=>[...x.ev].some(e=>norm(e).includes(q))))}
+  rows.sort((a,b)=>b.falta-a.falta||a.cd.localeCompare(b.cd)||a.n.localeCompare(b.n));
+  const cell=x=>!x?`<span class="st na">—</span>`:x.hecho?`<span class="st ok" title="Evaluado por ${esc(x.hecho.evaluador)}">✓ ${fd(x.hecho.fecha)}</span>`
+    :`<span class="st pe" title="Evaluador asignado">○ ${esc([...x.ev].filter(Boolean).map(e=>e.split(" ").slice(0,2).join(" ")).join(" / ")||"pendiente")}</span>`;
+  $("#ptit").textContent=`Operativos por evaluar — Pre Ruta · Ruta · Post Ruta · ${rows.length} ${P_SOLO?"con pendientes":"operativos"}`;
+  $("#pbody").innerHTML=rows.length?rows.map(r=>`<tr><td class="n"><b>${esc(r.n)}</b><small>${esc([short(r.cd),r.cargo].filter(Boolean).join(" · "))}</small></td>${P_PROC.map(([k])=>`<td class="c">${cell(r.p[k])}</td>`).join("")}<td class="f" style="color:${r.falta?"var(--bad)":"var(--ok)"}">${r.falta||"✓"}</td></tr>`).join("")
+    :`<tr><td colspan="5"><div class="empty">${tot?"Nadie pendiente con este filtro 🎉":"No hay operativos de Pre Ruta / Ruta / Post Ruta en el cronograma de este mes"}</div></td></tr>`;
+}
+$("#pSolo").onclick=e=>{e.stopPropagation();P_SOLO=!P_SOLO;$("#pSolo").classList.toggle("on",P_SOLO);touch();renderPend()};
+$("#pBus").oninput=e=>{P_BUS=e.target.value;touch();renderPend()};
+$("#pBus").addEventListener("keydown",e=>e.stopPropagation());
+{const _r=render;render=function(){_r.apply(this,arguments);try{renderPend()}catch(e){console.error(e)}}}
 refresh();setInterval(refresh,CONFIG.REFRESH_MIN*60*1000);
 </script>
 </body>
