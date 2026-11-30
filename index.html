@@ -1410,6 +1410,16 @@ const pLev1=(a,b)=>{if(Math.abs(a.length-b.length)>1)return false;let i=0,j=0,d=
 const pTk=(a,b)=>a===b||(a.length>3&&b.startsWith(a.slice(0,4)))||(b.length>3&&a.startsWith(b.slice(0,4)))||(a.length>=5&&b.length>=5&&pLev1(a,b));
 const pSub=(A,B)=>A.length>0&&A.every(x=>B.some(y=>pTk(x,y)));
 const pNm=(s,f)=>{const A=pLt(s).split(" ").filter(x=>x.length>1),B=pLt(f).split(" ").filter(x=>x.length>1);return pSub(A,B)||(B.length>=2&&pSub(B,A))};
+/* nombre corto del evaluador: primer nombre + primer apellido (sirve para 'Nombre Apellido' y 'APELLIDO APELLIDO NOMBRE') */
+const NOMBRES_P=new Set(("adriana alba albeiro alejandra alejandro alexander alexis alfonso alfredo alirio alvaro ana andrea andres angel angela angie anderson antonio arley armando arnulfo arturo beatriz bernardo brayan brian camilo camila carlos carolina catalina cesar christian cristian claudia daniel daniela david diana diego dilan duvan edgar edinson edison eduardo edwin elkin eliana erika esteban fabian fabio felipe fernando francisco gabriel german gerardo gloria gustavo hector heider haider helmer henry hernan humberto ivan jaime jairo javier jefferson jenny yenny jhon jhonatan jhonathan jhonny john johan jonathan jonnathan jorge jose juan julian juliana julio karen kevin laura leonardo lina liliana luis luisa luz manuel marcela marco maria mario martha mauricio miguel milton monica nelson neyder nidyer niger nicolas oscar pablo paola patricia pedro rafael ricardo roberto rodrigo ruben santiago sandra sebastian sergio sneyder stiven steban steven tatiana victor viviana wilmer william willmer wilson yeison yesid yilver yorleny yoiner yuli yohana leidy mayra judith fatima danilo estiven damian").split(" "));
+const nTc=w=>w.charAt(0).toUpperCase()+w.slice(1).toLowerCase();
+const nEsN=w=>NOMBRES_P.has(w.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,""));
+function nomCorto(n){const t=String(n||"").replace(/\s+/g," ").trim().split(" ").filter(Boolean);if(t.length<=2)return t.map(tc).join(" ");
+  const i=t.findIndex(nEsN);
+  if(i>=2)return nTc(t[i])+" "+nTc(t[0]);               // APELLIDO APELLIDO NOMBRE…
+  const ap=t.length>=4?t[2]:(nEsN(t[1])?t[2]:t[1]);     // Nombre (Nombre) Apellido…
+  return nTc(t[0])+" "+nTc(ap)}
+
 function renderPend(){
   const d=DATA;if(!d)return;
   const dates=d.evals.map(e=>parseDate(e.fecha)).filter(Boolean);
@@ -1438,7 +1448,7 @@ function renderPend(){
   rows.sort((a,b)=>b.falta-a.falta||a.cd.localeCompare(b.cd)||a.n.localeCompare(b.n));
   P_ROWS=rows;P_MES=`${Y}-${String(M+1).padStart(2,"0")}`;
   const cell=x=>!x?`<span class="st na">—</span>`:x.hecho?`<span class="st ok" title="Evaluado por ${esc(x.hecho.evaluador)}">✓ ${fd(x.hecho.fecha)}</span>`
-    :`<span class="st pe" title="Evaluador asignado">○ ${esc([...x.ev].filter(Boolean).map(e=>e.split(" ").slice(0,2).join(" ")).join(" / ")||"pendiente")}</span>`;
+    :`<span class="st pe" title="Evaluador asignado: ${esc([...x.ev].filter(Boolean).join(" / "))}">○ ${esc([...x.ev].filter(Boolean).map(nomCorto).join(" / ")||"pendiente")}</span>`;
   try{asigEstado()}catch(e){}
   $("#ptit").textContent=`Operativos por evaluar — Pre Ruta · Ruta · Post Ruta · ${rows.length} ${P_SOLO?"con pendientes":"operativos"}`;
   $("#pbody").innerHTML=rows.length?rows.map(r=>`<tr><td class="n"><b>${esc(r.n)}</b><small>${esc([short(r.cd),r.cargo].filter(Boolean).join(" · "))}</small></td>${P_PROC.map(([k])=>`<td class="c">${cell(r.p[k])}</td>`).join("")}<td class="f" style="color:${r.falta?"var(--bad)":"var(--ok)"}">${r.falta||"✓"}</td></tr>`).join("")
