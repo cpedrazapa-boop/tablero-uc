@@ -504,11 +504,11 @@ footer{font-size:calc(.8*var(--u));color:var(--mut);display:flex;justify-content
       <div class="panel"><h2>Con las 3 OWD completas</h2><div class="v" id="pk2" style="color:var(--ok)">–</div><div class="s" id="pk2s"></div></div>
       <div class="panel"><h2>Con OWD pendientes</h2><div class="v" id="pk3" style="color:var(--bad)">–</div><div class="s" id="pk3s"></div></div>
       <div class="panel"><h2>OWD pendientes</h2><div class="v" id="pk4" style="color:var(--warn)">–</div><div class="s" id="pk4s"></div></div>
-      <div class="ctl"><button id="pSolo" class="on">Solo pendientes</button><button id="pXl" title="Descargar la lista en Excel">⬇ Descargar Excel</button><input id="pBus" placeholder="Buscar nombre o evaluador…"><button id="pAsig" title="Subir el archivo CALENDARIZACIÓN (.xlsx) con las hojas PRE RUTA, RUTA y POST RUTA">⬆ Cargar asignación</button><input type="file" id="pAsigF" accept=".xlsx,.xls" hidden><button id="pAsigQ" style="display:none" title="Dejar de usar el archivo cargado en este equipo">✕ Quitar archivo cargado</button></div>
+      <div class="ctl"><button id="pSolo" class="on">Solo pendientes</button><button id="pFue" title="OWD de Pre Ruta / Ruta / Post Ruta hechas a personas que no estaban planeadas">⚠ Fuera de plan</button><button id="pXl" title="Descargar la lista en Excel">⬇ Descargar Excel</button><input id="pBus" placeholder="Buscar nombre o evaluador…"><button id="pAsig" title="Subir el archivo CALENDARIZACIÓN (.xlsx) con las hojas PRE RUTA, RUTA y POST RUTA">⬆ Cargar asignación</button><input type="file" id="pAsigF" accept=".xlsx,.xls" hidden><button id="pAsigQ" style="display:none" title="Dejar de usar el archivo cargado en este equipo">✕ Quitar archivo cargado</button></div>
     </div>
     <div class="panel"><h2 id="ptit">Operativos por evaluar — Pre Ruta · Ruta · Post Ruta</h2>
-      <div class="ptw"><table class="pt"><thead><tr><th>Evaluado (operativo)</th><th class="c">Pre Ruta · evaluador</th><th class="c">Ruta · evaluador</th><th class="c">Post Ruta · evaluador</th><th class="f">Faltan</th></tr></thead><tbody id="pbody"></tbody></table></div>
-      <div class="legend"><span style="--c:var(--ok)">✓ ya evaluado (fecha)</span><span style="--c:var(--bad)">○ pendiente · nombre = evaluador que debe hacer la OWD</span><span style="--c:transparent">· — = no asignado en el mes ·</span><span style="--c:transparent" id="pAsigEst"></span></div></div>
+      <div class="ptw"><table class="pt"><thead id="pthead"></thead><tbody id="pbody"></tbody></table></div>
+      <div class="legend"><span id="pleg" style="display:contents"><span style="--c:var(--ok)">✓ ya evaluado (fecha)</span><span style="--c:var(--bad)">○ pendiente · nombre = evaluador que debe hacer la OWD</span><span style="--c:transparent">· — = no asignado en el mes ·</span></span><span style="--c:transparent" id="pAsigEst"></span></div></div>
   </section>
 </main>
 <footer><span id="src">Fuente: —</span><span id="clock"></span></footer>
@@ -1402,7 +1402,7 @@ function asigEstado(){const st=$("#pAsigEst");if(!st)return;let l=null;try{l=JSO
   if(l)st.textContent=`Asignación: "${l.nombre}" (${l.rows.length} OWD) cargado en este equipo`;
   else st.textContent=DATA&&/asignación: archivo del repositorio/.test(DATA.src)?"Asignación: archivo del repositorio":"Asignación: cronograma de Google Sheets"}
 /* ===== Pendientes por evaluar: operativos del cronograma vs. OWD ejecutadas (Pre Ruta, Ruta, Post Ruta) ===== */
-let P_SOLO=true, P_BUS="", P_ROWS=[], P_MES="";
+let P_SOLO=true, P_BUS="", P_ROWS=[], P_MES="", P_FUERA=[], P_VISTA="pend";
 const P_PROC=[["pre ruta","Pre Ruta"],["ruta","Ruta"],["post ruta","Post Ruta"]];
 const pKey=s=>{const k=norm(s).replace(/\s*\d+$/,"").replace(/(pre|post) ?ruta/,"$1 ruta").replace(/^ruta\d*$/,"ruta");return k};
 const pLt=s=>norm(s).replace(/[^a-zñ ]/g," ").replace(/\s+/g," ").trim();
@@ -1410,6 +1410,12 @@ const pLev1=(a,b)=>{if(Math.abs(a.length-b.length)>1)return false;let i=0,j=0,d=
 const pTk=(a,b)=>a===b||(a.length>3&&b.startsWith(a.slice(0,4)))||(b.length>3&&a.startsWith(b.slice(0,4)))||(a.length>=5&&b.length>=5&&pLev1(a,b));
 const pSub=(A,B)=>A.length>0&&A.every(x=>B.some(y=>pTk(x,y)));
 const pNm=(s,f)=>{const A=pLt(s).split(" ").filter(x=>x.length>1),B=pLt(f).split(" ").filter(x=>x.length>1);return pSub(A,B)||(B.length>=2&&pSub(B,A))};
+// puntaje de coincidencia de nombres: 0 = no es la misma persona. Acepta orden distinto, letras cambiadas y un nombre distinto
+// si coinciden 3+ palabras (ej. "BRITO VASQUEZ NIGER ALBEIRO" = "NIDYER ALBEIRO BRITO VASQUEZ")
+const pScore=(s,f)=>{const A=pLt(s).split(" ").filter(x=>x.length>1),B=pLt(f).split(" ").filter(x=>x.length>1);if(!A.length||!B.length)return 0;
+  const srt=x=>[...x].sort().join(""),tk=(a,b)=>a===b||(a.length>=5&&b.length>=5&&pLev1(a,b))||(a.length>=4&&a.length===b.length&&srt(a)===srt(b));
+  const usa=new Set();let m=0;for(const x of A){const j=B.findIndex((y,ix)=>!usa.has(ix)&&tk(x,y));if(j>=0){usa.add(j);m++}}
+  if(pNm(s,f))return 10+m;return m>=3?m:0};
 /* nombre corto del evaluador: primer nombre + primer apellido (sirve para 'Nombre Apellido' y 'APELLIDO APELLIDO NOMBRE') */
 const NOMBRES_P=new Set(("adriana alba albeiro alejandra alejandro alexander alexis alfonso alfredo alirio alvaro ana andrea andres angel angela angie anderson antonio arley armando arnulfo arturo beatriz bernardo brayan brian camilo camila carlos carolina catalina cesar christian cristian claudia daniel daniela david diana diego dilan duvan edgar edinson edison eduardo edwin elkin eliana erika esteban fabian fabio felipe fernando francisco gabriel german gerardo gloria gustavo hector heider haider helmer henry hernan humberto ivan jaime jairo javier jefferson jenny yenny jhon jhonatan jhonathan jhonny john johan jonathan jonnathan jorge jose juan julian juliana julio karen kevin laura leonardo lina liliana luis luisa luz manuel marcela marco maria mario martha mauricio miguel milton monica nelson neyder nidyer niger nicolas oscar pablo paola patricia pedro rafael ricardo roberto rodrigo ruben santiago sandra sebastian sergio sneyder stiven steban steven tatiana victor viviana wilmer william willmer wilson yeison yesid yilver yorleny yoiner yuli yohana leidy mayra judith fatima danilo estiven damian").split(" "));
 const nTc=w=>w.charAt(0).toUpperCase()+w.slice(1).toLowerCase();
@@ -1420,6 +1426,16 @@ function nomCorto(n){const t=String(n||"").replace(/\s+/g," ").trim().split(" ")
   const ap=t.length>=4?t[2]:(nEsN(t[1])?t[2]:t[1]);     // Nombre (Nombre) Apellido…
   return nTc(t[0])+" "+nTc(ap)}
 
+function renderFuera(FU,fd){
+  let L=FU;if(P_BUS){const q=norm(P_BUS);L=L.filter(x=>norm(x.evaluado).includes(q)||norm(x.evaluador).includes(q)||norm(x.op||"").includes(q))}
+  const orden={sin:0,proc:1,otro:2,rep:3};L=[...L].sort((a,b)=>orden[a.tipo]-orden[b.tipo]||parseDate(b.fecha)-parseDate(a.fecha));
+  const n=t=>FU.filter(x=>x.tipo===t).length;
+  $("#ptit").textContent=`OWD fuera de plan — ${n("sin")} a personas no asignadas · ${n("proc")} en otro proceso · ${n("otro")} por otro evaluador · ${n("rep")} repetidas`;
+  $("#pthead").innerHTML=`<tr><th>Evaluado (como está en Arvolution)</th><th class="c">Proceso</th><th class="c">Fecha</th><th>Evaluador</th><th>Motivo</th></tr>`;
+  const col={sin:"var(--bad)",proc:"var(--warn)",otro:"var(--acc)",rep:"var(--mut)"};
+  $("#pbody").innerHTML=L.length?L.map(x=>`<tr><td class="n"><b>${esc(x.evaluado)}</b><small>${esc(short(x.cd))}${x.op&&norm(x.op)!==norm(x.evaluado)?" · en asignación: "+esc(x.op):""}</small></td><td class="c">${esc(x.proceso)}</td><td class="c">${fd(x.fecha)}</td><td class="n"><b>${esc(nomCorto(x.evaluador))}</b><small>${esc(x.evaluador)}</small></td><td style="color:${col[x.tipo]};font-weight:700">${esc(x.motivo)}</td></tr>`).join("")
+    :`<tr><td colspan="5"><div class="empty">Todas las OWD de Pre Ruta / Ruta / Post Ruta del mes fueron a personas planeadas 🎉</div></td></tr>`;
+}
 function renderPend(){
   const d=DATA;if(!d)return;
   const dates=d.evals.map(e=>parseDate(e.fecha)).filter(Boolean);
@@ -1434,15 +1450,35 @@ function renderPend(){
     if(!O.has(k))O.set(k,{cd:r.cd,n,cargo:String(r.cargo||"").trim(),p:{}});
     const o=O.get(k),pk=pKey(r.proceso);if(!o.cargo&&r.cargo)o.cargo=String(r.cargo).trim();
     (o.p[pk]=o.p[pk]||{ev:new Set(),hecho:null}).ev.add(String(r.evaluador||"").trim())}
-  for(const o of O.values())for(const [pk,x] of Object.entries(o.p)){
-    const hits=EV.filter(e=>e.agencia===o.cd&&pKey(e.proceso)===pk&&pNm(o.n,e.evaluado)).sort((a,b)=>parseDate(a.fecha)-parseDate(b.fecha));
-    if(hits.length)x.hecho=hits[0]}
+  // cada OWD ejecutada se asigna al operativo que mejor coincide (mismo CD); si ninguno coincide queda "fuera de plan"
+  const OL=[...O.values()];const FU=[];
+  const cdAsig=new Set(cr.map(r=>r.cd)); // solo se revisan los CD que tienen asignación cargada
+  for(const e of [...EV].sort((a,b)=>parseDate(a.fecha)-parseDate(b.fecha))){
+    if(!cdAsig.has(e.agencia))continue;
+    const pk=pKey(e.proceso);let best=null,bs=0;
+    for(const o of OL){if(o.cd!==e.agencia)continue;const sc=pScore(o.n,e.evaluado);if(sc>bs){bs=sc;best=o}}
+    const base={cd:e.agencia,fecha:e.fecha,proceso:(P_PROC.find(([k])=>k===pk)||[,""])[1],evaluado:e.evaluado,evaluador:e.evaluador,e};
+    if(!best){FU.push({...base,tipo:"sin",motivo:"No está en la asignación del mes"});continue}
+    const x=best.p[pk];
+    if(!x){const en=P_PROC.filter(([k])=>best.p[k]).map(([,l])=>l).join(", ");FU.push({...base,op:best.n,tipo:"proc",motivo:`Asignado solo en ${en}, no en ${base.proceso}`});continue}
+    if(x.hecho){FU.push({...base,op:best.n,tipo:"rep",motivo:`OWD repetida (ya evaluado el ${fd(x.hecho.fecha)})`});continue}
+    x.hecho=e;
+    const asg=[...x.ev].filter(Boolean);
+    if(asg.length&&!asg.some(a=>pNm(a,e.evaluador)||pNm(e.evaluador,a)))FU.push({...base,op:best.n,tipo:"otro",motivo:`Asignado a ${asg.map(nomCorto).join(" / ")}`,cuenta:true});
+  }
+  P_FUERA=FU;
   let rows=[...O.values()].map(o=>{const asig=Object.keys(o.p).length,hechas=Object.values(o.p).filter(x=>x.hecho).length;return{...o,asig,falta:asig-hechas}});
   const tot=rows.length,comp=rows.filter(r=>r.falta===0).length,pend=tot-comp,owdP=rows.reduce((a,r)=>a+r.falta,0),owdA=rows.reduce((a,r)=>a+r.asig,0);
   $("#pk1").textContent=tot;$("#pk1s").textContent=`${owdA} OWD asignadas en ${MESES[M]} ${Y}`;
   $("#pk2").textContent=comp;$("#pk2s").textContent=tot?`${Math.round(comp/tot*100)}% de los operativos`:"";
   $("#pk3").textContent=pend;$("#pk3s").textContent=tot?`${Math.round(pend/tot*100)}% de los operativos`:"";
   $("#pk4").textContent=owdP;$("#pk4s").textContent=owdA?`de ${owdA} · ${Math.round((owdA-owdP)/owdA*100)}% ejecutado`:"";
+  $("#pFue").innerHTML=`⚠ Fuera de plan <b>(${FU.length})</b>`;$("#pFue").classList.toggle("on",P_VISTA==="fuera");
+  $("#pSolo").style.display=P_VISTA==="fuera"?"none":"";
+  if(!window.PLEG0)window.PLEG0=$("#pleg").innerHTML;
+  $("#pleg").innerHTML=P_VISTA==="fuera"?`<span style="--c:var(--bad)">persona no asignada</span><span style="--c:var(--warn)">asignada en otro proceso</span><span style="--c:var(--acc)">la evaluó otro evaluador (sí cuenta)</span><span style="--c:var(--mut)">repetida (no suma)</span>`:window.PLEG0;
+  if(P_VISTA==="fuera"){renderFuera(FU,fd);try{asigEstado()}catch(e){}return}
+  $("#pthead").innerHTML=`<tr><th>Evaluado (operativo)</th><th class="c">Pre Ruta · evaluador</th><th class="c">Ruta · evaluador</th><th class="c">Post Ruta · evaluador</th><th class="f">Faltan</th></tr>`;
   if(P_SOLO)rows=rows.filter(r=>r.falta>0);
   if(P_BUS){const q=norm(P_BUS);rows=rows.filter(r=>norm(r.n).includes(q)||norm(r.cargo).includes(q)||Object.values(r.p).some(x=>[...x.ev].some(e=>norm(e).includes(q))))}
   rows.sort((a,b)=>b.falta-a.falta||a.cd.localeCompare(b.cd)||a.n.localeCompare(b.n));
@@ -1471,6 +1507,8 @@ function descargarPend(){
   const go=()=>{const wb=XLSX.utils.book_new();
     const w1=XLSX.utils.json_to_sheet(res);w1["!cols"]=Object.keys(res[0]).map(k=>({wch:Math.min(Math.max(k.length,...res.map(o=>String(o[k]??"").length))+2,45)}));
     XLSX.utils.book_append_sheet(wb,w1,"Por operativo");
+    const fu=P_FUERA.map(x=>({"CD":short(x.cd),"Fecha":String(x.fecha).slice(0,10),"Proceso":x.proceso,"Evaluado (Arvolution)":x.evaluado,"En asignación como":x.op||"","Evaluador":x.evaluador,"Motivo":x.motivo}));
+    if(fu.length){const w3=XLSX.utils.json_to_sheet(fu);w3["!cols"]=[{wch:14},{wch:12},{wch:11},{wch:38},{wch:38},{wch:36},{wch:50}];XLSX.utils.book_append_sheet(wb,w3,"Fuera de plan")}
     if(det.length){const w2=XLSX.utils.json_to_sheet(det);w2["!cols"]=[{wch:14},{wch:38},{wch:24},{wch:12},{wch:40}];XLSX.utils.book_append_sheet(wb,w2,"Pendientes (detalle)")}
     XLSX.writeFile(wb,name)};
   if(window.XLSX)return go();
@@ -1484,6 +1522,7 @@ $("#pAsig").onclick=e=>{e.stopPropagation();touch();$("#pAsigF").click()};
 $("#pAsigF").onchange=e=>{const f=e.target.files[0];e.target.value="";if(f)asigSubir(f)};
 $("#pAsigQ").onclick=async e=>{e.stopPropagation();if(!confirm("¿Dejar de usar el archivo cargado en este equipo?"))return;try{localStorage.removeItem(ASIG_LS)}catch(_){}await refresh()};
 $("#pXl").onclick=e=>{e.stopPropagation();touch();descargarPend()};
+$("#pFue").onclick=e=>{e.stopPropagation();P_VISTA=P_VISTA==="fuera"?"pend":"fuera";touch();renderPend()};
 $("#pSolo").onclick=e=>{e.stopPropagation();P_SOLO=!P_SOLO;$("#pSolo").classList.toggle("on",P_SOLO);touch();renderPend()};
 $("#pBus").oninput=e=>{P_BUS=e.target.value;touch();renderPend()};
 $("#pBus").addEventListener("keydown",e=>e.stopPropagation());
