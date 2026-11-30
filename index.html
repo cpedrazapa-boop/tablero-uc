@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>OWD · 5S · Acciones · UC</title>
+<title>OWD · UC</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -365,11 +365,22 @@ footer{font-size:calc(.8*var(--u));color:var(--mut);display:flex;justify-content
   #pilar .row{grid-template-columns:calc(11*var(--u)) 1fr calc(4.6*var(--u))}
   .weeks{gap:calc(.6*var(--u))}
 }
+/* ===== versión solo OWD · UC ===== */
+#v-5s,#v-acc,#v-rut,#rfdim,#rfpan{display:none!important}
+#v-resumen .kpi:has(#k4),#v-resumen .kpi:has(#k5){display:none!important}
+#v-resumen{grid-template-columns:repeat(6,1fr)!important}
+#v-resumen .kpi{grid-column:span 2!important}
+#v-resumen .span2{grid-column:span 3!important}
+@media (max-aspect-ratio: 5/4){
+  #v-resumen{grid-template-columns:repeat(3,1fr)!important}
+  #v-resumen .kpi{grid-column:span 1!important}
+  #v-resumen .span2{grid-column:1 / -1!important}
+}
 </style>
 </head>
 <body>
 <header>
-  <div class="brand"><h1>OWD · 5S · Acciones</h1><p id="mes">—</p></div>
+  <div class="brand"><h1>OWD · UC</h1><p id="mes">—</p></div>
   <div class="spacer"></div>
   <div class="status"><div class="dot" id="dot"></div><span id="upd">Cargando…</span></div>
   <div class="tg">
@@ -383,9 +394,6 @@ footer{font-size:calc(.8*var(--u));color:var(--mut);display:flex;justify-content
     <button data-v="owd">OWD</button>
     <button data-v="hall">Hallazgos</button>
     <button data-v="eval">Evaluados</button>
-    <button data-v="5s">5S</button>
-    <button data-v="acc">Acciones</button>
-    <button data-v="rut">Rutinas</button>
     <button id="fs" title="Pantalla completa">⛶</button>
   </div>
 </header>
@@ -584,11 +592,11 @@ async function fuente(f,archivo,urlSheet){
 async function loadData(){
   if(CONFIG.EJEC_URL||CONFIG.CAL_URL){
     await repoEstado();
-    const [CAL,EJ,S5,S5C,CR]=await Promise.all([hoja(CONFIG.CAL_URL,"sheet_calendario.csv"),fuente("owd","owd_ejecucion.csv",CONFIG.EJEC_URL),fuente("5s","5s_ejecucion.csv",CONFIG.S5_URL),hoja(CONFIG.S5CAL_URL,"sheet_5s_calendario.csv").catch(()=>({rows:[]})),hoja(CONFIG.CRONO_URL,"sheet_cronograma.csv").catch(()=>({rows:[]}))]);
+    const [CAL,EJ,S5,S5C,CR]=await Promise.all([hoja(CONFIG.CAL_URL,"sheet_calendario.csv"),fuente("owd","owd_ejecucion.csv",CONFIG.EJEC_URL),Promise.resolve({rows:[],de:""}),Promise.resolve({rows:[]}),hoja(CONFIG.CRONO_URL,"sheet_cronograma.csv").catch(()=>({rows:[]}))]);
     const cal=CAL.rows,s5cal=S5C.rows,crono=CR.rows;
     const ej=EJ.rows,s5=S5.rows;
     const raw5=s5.length&&s5[0]["ponderacion_(%)"]!==undefined;
-    return {cal,...itemsToEvals(ej),s5:raw5?[]:s5,s5ev:raw5?itemsTo5S(s5):[],s5cal,crono,src:`OWD: ${EJ.de} · 5S: ${S5.de} · metas: ${CAL.de}`};
+    return {cal,...itemsToEvals(ej),s5:raw5?[]:s5,s5ev:raw5?itemsTo5S(s5):[],s5cal,crono,src:`OWD: ${EJ.de} · metas: ${CAL.de}`};
   }
   if(DEMO)return {...DEMO,src:"Muestra: reporte OWD exportado 17-nov-2026 · meta sin cargar (configura CAL_URL / EJEC_URL)"};
   return {cal:[],evals:[],hall:[],s5:[],src:"Sin datos — configura los enlaces en CONFIG"};
@@ -1209,7 +1217,6 @@ $("#rfpan").addEventListener("click",e=>{touch();const q=e.target.closest("[data
 $("#v-rut").addEventListener("click",e=>{const t=e.target.closest("td.nm[data-rut]");if(!t)return;ACF=ACF0();ACF.rut=t.dataset.rut;show("acc");touch()});
 
 async function refresh(){
-  try{await loadAcc();}catch(_){}
   try{DATA=await loadData();render();try{localStorage.setItem("tablero_owd",JSON.stringify(DATA))}catch(e){}
     $("#dot").classList.remove("off");$("#err").style.display="none";
     $("#upd").textContent=new Date().toLocaleTimeString("es-CO",{hour:"2-digit",minute:"2-digit"});
@@ -1258,7 +1265,7 @@ $("#opx").addEventListener("click",()=>{SEL_OP=null;touch();render()});
 document.addEventListener("click",e=>{const h=e.target.closest(".h:not(.ins)");if(!h)return;const o=!h.classList.contains("open");
   h.parentElement.querySelectorAll(".h.open").forEach(x=>x.classList.remove("open"));if(o)h.classList.add("open");touch()});
 /* navegación táctil + rotación */
-const views=["resumen","owd","hall","eval","5s","acc","rut"];let cur=0,pausa=0;
+const views=["resumen","owd","hall","eval"];let cur=0,pausa=0;
 const touch=()=>pausa=Date.now()+CONFIG.PAUSA_TOQUE_SEG*1000;
 function show(v){cur=views.indexOf(v);$("#rfpan")?.classList.remove("on");$("#rfdim")?.classList.remove("on");document.querySelectorAll(".view").forEach(x=>x.classList.toggle("on",x.id==="v-"+v));
   document.querySelectorAll("#vbtns button[data-v]").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
