@@ -398,9 +398,16 @@ footer{font-size:calc(.8*var(--u));color:var(--mut);display:flex;justify-content
 .st.pe{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad);border:1px dashed var(--bad)}
 .st.na{color:var(--mut)}
 @media (max-aspect-ratio: 5/4){.pk{flex-wrap:wrap}.pk .panel{flex:1 1 40%}}
+#ghdlg{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:50;align-items:center;justify-content:center}
+#ghdlg .ghbox{background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:14px;padding:22px 26px;max-width:620px;width:92vw;font-size:15px;line-height:1.45}
+#ghdlg h2{margin:0 0 8px;font-size:18px}#ghdlg ol{padding-left:20px;margin:8px 0}#ghdlg a{color:var(--acc)}
+#ghdlg code{background:var(--bg);padding:1px 5px;border-radius:4px}
+#ghtok{width:100%;box-sizing:border-box;font:inherit;padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--txt);margin:6px 0 12px}
+#ghdlg .ghbtn{display:flex;gap:8px;flex-wrap:wrap}#ghdlg .ghbtn button{font:inherit;font-weight:700;padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--txt);cursor:pointer}
+#ghdlg .ghbtn button.on{background:var(--acc);border-color:var(--acc);color:#fff}#ghdlg .ghnota{color:var(--mut);font-size:13px;margin:10px 0 0}
 #forzar,#rayo{font:inherit;font-size:calc(1.1*var(--u));font-weight:800;line-height:1;background:transparent;color:var(--txt);border:1px solid var(--line);border-radius:999px;width:calc(2*var(--u));height:calc(2*var(--u));margin-left:calc(.4*var(--u));cursor:pointer;padding:0}
 #forzar:hover,#rayo:hover{border-color:var(--acc);color:var(--acc)}
-#forzar.girando{animation:gira 1s linear infinite;pointer-events:none}
+#forzar.girando,#rayo.girando{animation:gira 1s linear infinite;pointer-events:none}
 @keyframes gira{to{transform:rotate(360deg)}}
 </style>
 </head>
@@ -408,7 +415,7 @@ footer{font-size:calc(.8*var(--u));color:var(--mut);display:flex;justify-content
 <header>
   <div class="brand"><h1>OWD · UC</h1><p id="mes">—</p></div>
   <div class="spacer"></div>
-  <div class="status"><div class="dot" id="dot"></div><span id="upd">Cargando…</span><button id="forzar" title="Actualizar ya: traer la última versión de los datos publicada">⟳</button><button id="rayo" title="Pedir a Arvolution los datos ahora: abre GitHub → botón «Run workflow» (tarda 1-2 min; luego oprime ⟳)">⚡</button></div>
+  <div class="status"><div class="dot" id="dot"></div><span id="upd">Cargando…</span><button id="forzar" title="Actualizar ya: traer la última versión de los datos publicada">⟳</button><button id="rayo" title="Traer de Arvolution los datos de este momento (≈1 min). Clic derecho: configurar token">⚡</button></div>
   <div class="tg">
     <button id="tgAuto" class="on" title="Cambiar de pantalla automáticamente si nadie toca"><span>⟳ Auto</span><span class="sw"></span></button>
     <button id="tgGrp" title="Vista fija: solo UC (distribución)" style="cursor:default"><span id="grpTxt">⇄ <b>Ambos</b></span></button>
@@ -515,6 +522,22 @@ footer{font-size:calc(.8*var(--u));color:var(--mut);display:flex;justify-content
       <div class="legend"><span id="pleg" style="display:contents"><span style="--c:var(--ok)">✓ ya evaluado (fecha)</span><span style="--c:var(--bad)">○ pendiente · nombre = evaluador que debe hacer la OWD</span><span style="--c:transparent">· — = no asignado en el mes ·</span></span><span style="--c:transparent" id="pAsigEst"></span></div></div>
   </section>
 </main>
+<div id="ghdlg" style="display:none">
+  <div class="ghbox">
+    <h2>⚡ Actualizar desde Arvolution con un clic</h2>
+    <p>Para que el botón ⚡ arranque la actualización sin entrar a GitHub, este equipo necesita un <b>token de GitHub</b>. Se guarda <b>solo en este navegador</b>; no se sube a ningún lado.</p>
+    <ol>
+      <li>Abre <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com → crear token (fine-grained)</a>.</li>
+      <li><b>Token name:</b> tablero-uc · <b>Expiration:</b> la que quieras (ej. 1 año).</li>
+      <li><b>Repository access:</b> <i>Only select repositories</i> → <b>tablero-uc</b>.</li>
+      <li><b>Permissions → Repository permissions → Actions:</b> <i>Read and write</i>. Nada más.</li>
+      <li><b>Generate token</b>, cópialo (empieza por <code>github_pat_</code>) y pégalo aquí:</li>
+    </ol>
+    <input id="ghtok" type="password" autocomplete="off" placeholder="github_pat_…">
+    <div class="ghbtn"><button id="ghok" class="on">Guardar y actualizar</button><button id="ghweb">Solo abrir GitHub esta vez</button><button id="ghno">Cancelar</button><button id="ghdel" title="Borrar el token guardado en este equipo">Borrar token</button></div>
+    <p class="ghnota">Clic derecho sobre ⚡ abre esta ventana otra vez (para cambiar o borrar el token).</p>
+  </div>
+</div>
 <footer><span id="src">Fuente: —</span><span id="clock"></span></footer>
 <div class="err" id="err"></div>
 
@@ -1611,7 +1634,49 @@ $("#pAsigF").onchange=e=>{const f=e.target.files[0];e.target.value="";if(f)asigS
 $("#pAsigQ").onclick=async e=>{e.stopPropagation();if(!confirm("¿Dejar de usar el archivo cargado en este equipo?"))return;try{localStorage.removeItem(ASIG_LS);localStorage.removeItem("tablero_uc_asig")}catch(_){}await refresh()};
 $("#pXl").onclick=e=>{e.stopPropagation();touch();descargarPend()};
 $("#forzar").onclick=async e=>{e.stopPropagation();const b=$("#forzar");b.classList.add("girando");$("#upd").textContent="Actualizando…";REPO_FORZAR=true;try{await refresh()}finally{REPO_FORZAR=false;b.classList.remove("girando")}};
-$("#rayo").onclick=e=>{e.stopPropagation();window.open(ACTIONS_URL,"_blank","noopener")};
+/* ===== ⚡ Actualizar desde Arvolution sin entrar a GitHub =====
+   Usa un token de GitHub guardado SOLO en este navegador (localStorage), nunca en el repositorio.
+   Permiso mínimo: token "fine-grained" solo para el repo tablero-uc con Actions = Read and write. */
+const GH_REPO="cpedrazapa-boop/tablero-uc",GH_WF="arvolution.yml",GH_LS="tablero_uc_gh_token";
+const ghTok=()=>{try{return localStorage.getItem(GH_LS)||""}catch(e){return ""}};
+async function gh(path,opt={}){return fetch("https://api.github.com/repos/"+GH_REPO+path,{...opt,cache:"no-store",headers:{Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28",Authorization:"Bearer "+ghTok(),...(opt.headers||{})}})}
+let RAYO_ON=false;
+async function rayo(){
+  if(RAYO_ON)return;const b=$("#rayo"),u=$("#upd");RAYO_ON=true;b.classList.add("girando");
+  const t0=Date.now(),seg=()=>Math.round((Date.now()-t0)/1000)+" s";
+  try{
+    u.textContent="Pidiendo datos…";
+    const r=await gh(`/actions/workflows/${GH_WF}/dispatches`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ref:"main"})});
+    if(r.status===401||r.status===403||r.status===404){try{localStorage.removeItem(GH_LS)}catch(_){}
+      alert("El token de GitHub no sirve o venció (error "+r.status+"). Vuelve a oprimir ⚡ para poner uno nuevo.");u.textContent="Token inválido";return}
+    if(!r.ok)throw new Error("GitHub respondió "+r.status);
+    let run=null;
+    for(let i=0;i<60;i++){ // hasta ~5 min
+      await new Promise(ok=>setTimeout(ok,5000));
+      const q=await gh(`/actions/workflows/${GH_WF}/runs?event=workflow_dispatch&per_page=5`);
+      if(q.ok){const j=await q.json();run=(j.workflow_runs||[]).find(x=>new Date(x.created_at)>=t0-60000)||null}
+      u.textContent=run?(run.status==="completed"?"Listo, cargando…":"Arvolution… "+seg()):"En cola… "+seg();
+      if(run&&run.status==="completed")break;
+    }
+    if(!run||run.status!=="completed"){u.textContent="Sigue corriendo";alert("La actualización está tardando más de lo normal. Oprime ⟳ en un par de minutos.");return}
+    if(run.conclusion!=="success"){u.textContent="Falló";if(confirm("La actualización falló en GitHub. ¿Abrir el detalle?"))window.open(run.html_url,"_blank","noopener");return}
+    await new Promise(ok=>setTimeout(ok,3000));
+    REPO_FORZAR=true;try{await refresh()}finally{REPO_FORZAR=false}
+  }catch(e){console.error(e);u.textContent="Error";alert("No se pudo actualizar: "+(e.message||e))}
+  finally{RAYO_ON=false;b.classList.remove("girando")}
+}
+function rayoConfig(){
+  const d=$("#ghdlg");d.style.display="flex";$("#ghtok").value="";setTimeout(()=>$("#ghtok").focus(),50);
+}
+$("#rayo").onclick=e=>{e.stopPropagation();touch&&touch();if(ghTok())rayo();else rayoConfig()};
+$("#rayo").oncontextmenu=e=>{e.preventDefault();rayoConfig()};
+$("#ghok").onclick=()=>{const v=$("#ghtok").value.trim();if(!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(v)){alert("Eso no parece un token de GitHub (empieza por github_pat_)");return}
+  try{localStorage.setItem(GH_LS,v)}catch(_){}$("#ghdlg").style.display="none";rayo()};
+$("#ghweb").onclick=()=>{$("#ghdlg").style.display="none";window.open(ACTIONS_URL,"_blank","noopener")};
+$("#ghno").onclick=()=>{$("#ghdlg").style.display="none"};
+$("#ghdlg").addEventListener("click",e=>{e.stopPropagation();if(e.target.id==="ghdlg")$("#ghno").click()});
+$("#ghdel").onclick=()=>{try{localStorage.removeItem(GH_LS)}catch(_){}alert("Token borrado de este equipo");$("#ghdlg").style.display="none"};
+["#ghdlg","#ghtok"].forEach(s=>$(s).addEventListener("keydown",e=>{e.stopPropagation();if(e.key==="Enter"&&s==="#ghtok")$("#ghok").click();if(e.key==="Escape")$("#ghno").click()}));
 $("#pFue").onclick=e=>{e.stopPropagation();P_VISTA=P_VISTA==="fuera"?"pend":"fuera";touch();renderPend()};
 $("#pSolo").onclick=e=>{e.stopPropagation();P_SOLO=!P_SOLO;$("#pSolo").classList.toggle("on",P_SOLO);touch();renderPend()};
 $("#pBus").oninput=e=>{P_BUS=e.target.value;touch();renderPend()};
