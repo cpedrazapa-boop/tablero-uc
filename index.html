@@ -405,6 +405,8 @@ footer{font-size:calc(.8*var(--u));color:var(--mut);display:flex;justify-content
 #ghtok{width:100%;box-sizing:border-box;font:inherit;padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--txt);margin:6px 0 12px}
 #ghdlg .ghbtn{display:flex;gap:8px;flex-wrap:wrap}#ghdlg .ghbtn button{font:inherit;font-weight:700;padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--txt);cursor:pointer}
 #ghdlg .ghbtn button.on{background:var(--acc);border-color:var(--acc);color:#fff}#ghdlg .ghnota{color:var(--mut);font-size:13px;margin:10px 0 0}
+.mesb{font:inherit;font-size:.85em;background:transparent;color:var(--mut);border:1px solid var(--line);border-radius:6px;padding:0 .4em;cursor:pointer;line-height:1.4}
+.mesb:hover:not([disabled]){color:var(--acc);border-color:var(--acc)}.mesb[disabled]{opacity:.3;cursor:default}
 #forzar,#rayo{font:inherit;font-size:calc(1.1*var(--u));font-weight:800;line-height:1;background:transparent;color:var(--txt);border:1px solid var(--line);border-radius:999px;width:calc(2*var(--u));height:calc(2*var(--u));margin-left:calc(.4*var(--u));cursor:pointer;padding:0}
 #forzar:hover,#rayo:hover{border-color:var(--acc);color:var(--acc)}
 #forzar.girando,#rayo.girando{animation:gira 1s linear infinite;pointer-events:none}
@@ -720,16 +722,36 @@ let SEL_OP=null, XW=false, VEH=[], VT="camion", XV=false, GRP="UC", DATA=null, A
 const GRUPOS=["Ambos","UC","OL"];
 const esDist=pr=>/^(pre ?ruta|ruta|post ?ruta)\b/.test(norm(pr).replace(/\s*\d+$/,""));
 const grpOK=pr=>GRP==="Ambos"||!pr||(GRP==="UC"?esDist(pr):!esDist(pr));
+/* ===== mes que se muestra =====
+   Automático: el mes más reciente con OWD; pero si ese mes todavía no tiene metas cargadas
+   (ej. 1 de diciembre sin calendarización), se sigue mostrando el mes anterior que sí las tiene.
+   Con ◀ ▶ junto al mes se puede ver cualquier mes con datos; el punto (•) vuelve a automático. */
+let MES_SEL="";
+function mesesDisp(d){const k=new Set();d.evals.forEach(e=>{const f=parseDate(e.fecha);if(f)k.add(f.getFullYear()*12+f.getMonth())});
+  (d.cal||[]).forEach(c=>{const y=num(c.ano||c.anio),m=num(c.mes);if(y&&m)k.add(y*12+m-1)});return [...k].sort((a,b)=>a-b)}
+function mesTieneMetas(d,Y,M){return (d.cal||[]).some(c=>num(c.ano||c.anio)===Y&&num(c.mes)===M+1)||(d.crono||[]).some(c=>num(c.ano||c.anio)===Y&&num(c.mes)===M+1)}
+function mesActivo(d){
+  const sel=MES_SEL||CONFIG.MES;if(sel){const [y,m]=sel.split("-").map(Number);return [y,m-1,false]}
+  const L=mesesDisp(d);if(!L.length){const n=new Date();return [n.getFullYear(),n.getMonth(),false]}
+  let k=L[L.length-1];const conMetas=L.filter(x=>mesTieneMetas(d,Math.floor(x/12),x%12));
+  const sinMetas=!mesTieneMetas(d,Math.floor(k/12),k%12)&&conMetas.length;if(sinMetas)k=conMetas[conMetas.length-1];
+  return [Math.floor(k/12),k%12,sinMetas?L[L.length-1]:false];
+}
 function render(){
   const d=DATA; if(!d)return;
   // mes de análisis
   const dates=d.evals.map(e=>parseDate(e.fecha)).filter(Boolean);
-  let Y,M; if(CONFIG.MES){[Y,M]=CONFIG.MES.split("-").map(Number);M--}
-  else{const mx=dates.length?new Date(Math.max(...dates)):new Date();Y=mx.getFullYear();M=mx.getMonth()}
+  let [Y,M,mesNuevo]=mesActivo(d);
   const now=new Date(), dim=new Date(Y,M+1,0).getDate();
   const day=(now.getFullYear()===Y&&now.getMonth()===M)?now.getDate():(new Date(Y,M,1)>now?0:dim);
   const curW=Math.min(Math.ceil(Math.max(day,1)/7),5);
-  $("#mes").textContent=`${MESES[M][0].toUpperCase()+MESES[M].slice(1)} ${Y} · día ${day} de ${dim} · semana ${curW}`;
+  {const L=mesesDisp(d),k=Y*12+M,i=L.indexOf(k),cap=x=>x[0].toUpperCase()+x.slice(1);
+   const aviso=mesNuevo!==false?` <span style="color:var(--warn)" title="${cap(MESES[mesNuevo%12])} todavía no tiene metas cargadas: se muestra ${MESES[M]}. Usa ▶ para ver ${MESES[mesNuevo%12]}.">· ${cap(MESES[mesNuevo%12]).slice(0,3)}. sin metas</span>`:"";
+   $("#mes").innerHTML=`<button class="mesb" id="mesPrev" ${i<=0?"disabled":""} title="Mes anterior">◀</button> ${cap(MESES[M])} ${Y} · día ${day} de ${dim} · sem ${curW} <button class="mesb" id="mesNext" ${i<0||i>=L.length-1?"disabled":""} title="Mes siguiente">▶</button>${MES_SEL?` <button class="mesb" id="mesAuto" title="Volver al mes automático">• auto</button>`:""}${aviso}`;
+   const ir=k2=>{MES_SEL=`${Math.floor(k2/12)}-${String(k2%12+1).padStart(2,"0")}`;touch();render()};
+   $("#mesPrev").onclick=e=>{e.stopPropagation();if(i>0)ir(L[i-1])};
+   $("#mesNext").onclick=e=>{e.stopPropagation();if(i>=0&&i<L.length-1)ir(L[i+1])};
+   if($("#mesAuto"))$("#mesAuto").onclick=e=>{e.stopPropagation();MES_SEL="";touch();render()};}
   $("#src").textContent="Fuente: "+d.src+(ACC_DE?" · Acciones: "+ACC_DE:"");
 
   // botones de agencia
@@ -1550,7 +1572,7 @@ function renderFuera(FU,fd){
 function renderPend(){
   const d=DATA;if(!d)return;
   const dates=d.evals.map(e=>parseDate(e.fecha)).filter(Boolean);
-  let Y,M;if(CONFIG.MES){[Y,M]=CONFIG.MES.split("-").map(Number);M--}else{const mx=dates.length?new Date(Math.max(...dates)):new Date();Y=mx.getFullYear();M=mx.getMonth()}
+  let [Y,M]=mesActivo(d);
   const inAg=a=>AG==="Todas"||a===AG;
   const fd=f=>{const x=parseDate(f);return x?x.getDate()+"-"+MESES[x.getMonth()].slice(0,3):""};
   const EV=d.evals.filter(e=>{const f=parseDate(e.fecha);return f&&f.getFullYear()===Y&&f.getMonth()===M&&inAg(e.agencia)&&P_PROC.some(([k])=>pKey(e.proceso)===k)});
