@@ -1,6 +1,6 @@
 """Sincroniza el tablero OWD · 5S · Acciones con DPO Evolution (dpo.arvolution.com).
 
-Lo ejecuta GitHub Actions cada 15 minutos o a mano (.github/workflows/arvolution.yml).
+Lo ejecuta GitHub Actions a mano (.github/workflows/arvolution.yml).
 Credenciales: secretos del repositorio ARVOLUTION_EMAIL y ARVOLUTION_PASSWORD
 (nunca se escriben en el código ni en los datos publicados).
 

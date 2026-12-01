@@ -613,9 +613,9 @@ function itemsTo5S(items){
 async function get(url,ms){const ac=ms?new AbortController():null,t=ac?setTimeout(()=>ac.abort(),ms):0;try{const r=await fetch(url+(url.includes("?")?"&":"?")+"_="+Date.now(),{cache:"no-store",signal:ac?ac.signal:undefined});if(!r.ok)throw new Error("HTTP "+r.status);return await r.text()}finally{clearTimeout(t)}}
 // Datos publicados por GitHub Actions en data/. Se leen primero desde el MISMO sitio del tablero (github.io),
 // que funciona aunque la red bloquee Google o raw.githubusercontent.com; luego desde raw.githubusercontent.com.
-// Datos de Arvolution: hay dos copias que actualiza GitHub Actions cada 15 min:
-//   1) la de este repositorio (tablero-uc), que además se puede actualizar a mano con el botón ⚡
-//   2) la del repositorio original (tablero-owd-5s)
+// Datos de Arvolution: hay dos copias:
+//   1) la de este repositorio (tablero-uc), que se actualiza solo a mano con el botón ⚡
+//   2) la del repositorio original (tablero-owd-5s), que GitHub Actions actualiza cada 15 min
 // En cada lectura se usa la que tenga los datos de OWD más recientes; si una falla, se usa la otra.
 // Con ⟳ se pide la última versión exacta (commit) para saltar la caché de raw.githubusercontent (hasta 5 min).
 const REPO_PROPIO="https://raw.githubusercontent.com/cpedrazapa-boop/tablero-uc/main/data/";
