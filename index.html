@@ -398,8 +398,8 @@ footer{font-size:calc(.8*var(--u));color:var(--mut);display:flex;justify-content
 .st.pe{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad);border:1px dashed var(--bad)}
 .st.na{color:var(--mut)}
 @media (max-aspect-ratio: 5/4){.pk{flex-wrap:wrap}.pk .panel{flex:1 1 40%}}
-#forzar{font:inherit;font-size:calc(1.1*var(--u));font-weight:800;line-height:1;background:transparent;color:var(--txt);border:1px solid var(--line);border-radius:999px;width:calc(2*var(--u));height:calc(2*var(--u));margin-left:calc(.4*var(--u));cursor:pointer;padding:0}
-#forzar:hover{border-color:var(--acc);color:var(--acc)}
+#forzar,#rayo{font:inherit;font-size:calc(1.1*var(--u));font-weight:800;line-height:1;background:transparent;color:var(--txt);border:1px solid var(--line);border-radius:999px;width:calc(2*var(--u));height:calc(2*var(--u));margin-left:calc(.4*var(--u));cursor:pointer;padding:0}
+#forzar:hover,#rayo:hover{border-color:var(--acc);color:var(--acc)}
 #forzar.girando{animation:gira 1s linear infinite;pointer-events:none}
 @keyframes gira{to{transform:rotate(360deg)}}
 </style>
@@ -408,7 +408,7 @@ footer{font-size:calc(.8*var(--u));color:var(--mut);display:flex;justify-content
 <header>
   <div class="brand"><h1>OWD · UC</h1><p id="mes">—</p></div>
   <div class="spacer"></div>
-  <div class="status"><div class="dot" id="dot"></div><span id="upd">Cargando…</span><button id="forzar" title="Actualizar ya: traer la última versión de los datos de Arvolution">⟳</button></div>
+  <div class="status"><div class="dot" id="dot"></div><span id="upd">Cargando…</span><button id="forzar" title="Actualizar ya: traer la última versión de los datos publicada">⟳</button><button id="rayo" title="Pedir a Arvolution los datos ahora: abre GitHub → botón «Run workflow» (tarda 1-2 min; luego oprime ⟳)">⚡</button></div>
   <div class="tg">
     <button id="tgAuto" class="on" title="Cambiar de pantalla automáticamente si nadie toca"><span>⟳ Auto</span><span class="sw"></span></button>
     <button id="tgGrp" title="Vista fija: solo UC (distribución)" style="cursor:default"><span id="grpTxt">⇄ <b>Ambos</b></span></button>
@@ -613,19 +613,34 @@ function itemsTo5S(items){
 async function get(url,ms){const ac=ms?new AbortController():null,t=ac?setTimeout(()=>ac.abort(),ms):0;try{const r=await fetch(url+(url.includes("?")?"&":"?")+"_="+Date.now(),{cache:"no-store",signal:ac?ac.signal:undefined});if(!r.ok)throw new Error("HTTP "+r.status);return await r.text()}finally{clearTimeout(t)}}
 // Datos publicados por GitHub Actions en data/. Se leen primero desde el MISMO sitio del tablero (github.io),
 // que funciona aunque la red bloquee Google o raw.githubusercontent.com; luego desde raw.githubusercontent.com.
-// copia UC: lee los datos del repo original. Se fija en la última versión (commit) para no recibir la copia vieja
-// que guarda la caché de raw.githubusercontent (hasta 5 min); si GitHub no responde, usa /main/ como antes.
-let REPO_SHA="";
-const REPO_BASES=()=>[REPO_SHA&&CONFIG.REPO_DATA?CONFIG.REPO_DATA.replace("/main/","/"+REPO_SHA+"/"):"",CONFIG.REPO_DATA].filter(Boolean);
-async function repoSha(){
-  const m=(CONFIG.REPO_DATA||"").match(/githubusercontent\.com\/([^/]+)\/([^/]+)\/main\//);if(!m){REPO_SHA="";return}
+// Datos de Arvolution: hay dos copias que actualiza GitHub Actions cada 15 min:
+//   1) la de este repositorio (tablero-uc), que además se puede actualizar a mano con el botón ⚡
+//   2) la del repositorio original (tablero-owd-5s)
+// En cada lectura se usa la que tenga los datos de OWD más recientes; si una falla, se usa la otra.
+// Con ⟳ se pide la última versión exacta (commit) para saltar la caché de raw.githubusercontent (hasta 5 min).
+const REPO_PROPIO="https://raw.githubusercontent.com/cpedrazapa-boop/tablero-uc/main/data/";
+const ACTIONS_URL="https://github.com/cpedrazapa-boop/tablero-uc/actions/workflows/arvolution.yml";
+let REPO_ORDEN=[REPO_PROPIO,CONFIG.REPO_DATA].filter(Boolean),REPO_FIJO={};
+const REPO_BASES=()=>REPO_ORDEN.map(b=>REPO_FIJO[b]||b);
+async function repoSha(base){
+  const m=base.match(/githubusercontent\.com\/([^/]+)\/([^/]+)\/main\//);if(!m)return "";
   const ac=new AbortController(),t=setTimeout(()=>ac.abort(),6000);
   try{const r=await fetch(`https://api.github.com/repos/${m[1]}/${m[2]}/commits/main`,{headers:{Accept:"application/vnd.github.sha"},cache:"no-store",signal:ac.signal});
-    const x=(await r.text()).trim();REPO_SHA=r.ok&&/^[0-9a-f]{40}$/.test(x)?x:""}catch(e){REPO_SHA=""}finally{clearTimeout(t)}
+    const x=(await r.text()).trim();return r.ok&&/^[0-9a-f]{40}$/.test(x)?x:""}catch(e){return ""}finally{clearTimeout(t)}
 }
+let REPO_FORZAR=false;
 async function getRepo(archivo){let err;for(const b of REPO_BASES()){try{const t=await get(b+archivo,15000);if(t.trim()&&t.trim()[0]!=="<")return t;err=new Error("vacío")}catch(e){err=e}}throw err||new Error("sin repo")}
 let REPO_EST=null;
-async function repoEstado(){if(!CONFIG.REPO_DATA)return null;try{REPO_EST=JSON.parse(await getRepo("estado.json"))}catch(e){REPO_EST=null}return REPO_EST}
+async function repoEstado(){
+  const bases=[REPO_PROPIO,CONFIG.REPO_DATA].filter(Boolean);REPO_FIJO={};
+  if(REPO_FORZAR){const sh=await Promise.all(bases.map(repoSha));bases.forEach((b,i)=>{if(sh[i])REPO_FIJO[b]=b.replace("/main/","/"+sh[i]+"/")})}
+  const E=await Promise.all(bases.map(async b=>{try{return JSON.parse(await get((REPO_FIJO[b]||b)+"estado.json",10000))}catch(e){return null}}));
+  const hora=e=>{const x=e&&e.fuentes&&e.fuentes.owd;return x&&x.ok&&x.actualizado?+new Date(x.actualizado):0};
+  const ord=bases.map((b,i)=>({b,e:E[i],h:hora(E[i])})).sort((a,b)=>b.h-a.h);
+  REPO_ORDEN=ord.map(x=>x.b);REPO_EST=ord[0]&&ord[0].e||null;
+  // las demás fuentes (5S, acciones) se toman de la copia que las tenga
+  if(REPO_EST)for(const x of ord.slice(1))if(x.e&&x.e.fuentes)for(const [k,v] of Object.entries(x.e.fuentes))if(!REPO_EST.fuentes[k])REPO_EST.fuentes[k]=v;
+  return REPO_EST}
 const repoOK=f=>{const x=REPO_EST&&REPO_EST.fuentes&&REPO_EST.fuentes[f];if(!x||!x.actualizado)return false;return Date.now()-new Date(x.actualizado)<CONFIG.REPO_FRESCO_H*36e5};
 const repoHora=f=>{const x=REPO_EST&&REPO_EST.fuentes&&REPO_EST.fuentes[f];return x&&x.actualizado?new Date(x.actualizado).toLocaleTimeString("es-CO",{hour:"2-digit",minute:"2-digit"}):""};
 // Hoja de Google con respaldo: si Google está bloqueado, usa la copia que GitHub guarda en data/sheet_*.csv
@@ -639,7 +654,6 @@ async function fuente(f,archivo,urlSheet){
 }
 async function loadData(){
   if(CONFIG.EJEC_URL||CONFIG.CAL_URL){
-    await repoSha();
     await repoEstado();
     const [CAL,EJ,S5,S5C,CR]=await Promise.all([hoja(CONFIG.CAL_URL,"sheet_calendario.csv"),fuente("owd","owd_ejecucion.csv",CONFIG.EJEC_URL),Promise.resolve({rows:[],de:""}),Promise.resolve({rows:[]}),hoja(CONFIG.CRONO_URL,"sheet_cronograma.csv").catch(()=>({rows:[]}))]);
     const cal=CAL.rows,s5cal=S5C.rows;let crono=CR.rows;
@@ -1596,7 +1610,8 @@ $("#pAsig").onclick=e=>{e.stopPropagation();touch();$("#pAsigF").click()};
 $("#pAsigF").onchange=e=>{const f=e.target.files[0];e.target.value="";if(f)asigSubir(f)};
 $("#pAsigQ").onclick=async e=>{e.stopPropagation();if(!confirm("¿Dejar de usar el archivo cargado en este equipo?"))return;try{localStorage.removeItem(ASIG_LS);localStorage.removeItem("tablero_uc_asig")}catch(_){}await refresh()};
 $("#pXl").onclick=e=>{e.stopPropagation();touch();descargarPend()};
-$("#forzar").onclick=async e=>{e.stopPropagation();const b=$("#forzar");b.classList.add("girando");$("#upd").textContent="Actualizando…";try{await refresh()}finally{b.classList.remove("girando")}};
+$("#forzar").onclick=async e=>{e.stopPropagation();const b=$("#forzar");b.classList.add("girando");$("#upd").textContent="Actualizando…";REPO_FORZAR=true;try{await refresh()}finally{REPO_FORZAR=false;b.classList.remove("girando")}};
+$("#rayo").onclick=e=>{e.stopPropagation();window.open(ACTIONS_URL,"_blank","noopener")};
 $("#pFue").onclick=e=>{e.stopPropagation();P_VISTA=P_VISTA==="fuera"?"pend":"fuera";touch();renderPend()};
 $("#pSolo").onclick=e=>{e.stopPropagation();P_SOLO=!P_SOLO;$("#pSolo").classList.toggle("on",P_SOLO);touch();renderPend()};
 $("#pBus").oninput=e=>{P_BUS=e.target.value;touch();renderPend()};

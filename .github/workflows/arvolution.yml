@@ -1,0 +1,52 @@
+name: Actualizar OWD desde Arvolution
+
+on:
+  schedule:
+    - cron: "2,17,32,47 * * * *"   # cada 15 min (GitHub puede retrasarlo unos minutos)
+  workflow_dispatch:                # botón "Run workflow": actualizar ya (tarda 1-2 min)
+
+permissions:
+  contents: write
+
+concurrency:
+  group: arvolution-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Dependencias
+        run: pip install --quiet requests openpyxl pandas
+
+      - name: Descargar reporte OWD de Arvolution
+        env:
+          ARVOLUTION_EMAIL: ${{ secrets.ARVOLUTION_EMAIL }}
+          ARVOLUTION_PASSWORD: ${{ secrets.ARVOLUTION_PASSWORD }}
+        run: python sync/arvolution_sync.py --solo owd
+
+      - name: Copiar pestañas del Google Sheet (metas y cronograma)
+        if: always()
+        continue-on-error: true
+        run: python sync/copiar_sheet.py
+
+      - name: Publicar datos
+        if: always()
+        run: |
+          git config user.name "tablero-bot"
+          git config user.email "tablero-bot@users.noreply.github.com"
+          git add data/
+          if git diff --cached --quiet; then
+            echo "Sin cambios en los datos"
+          else
+            git commit -m "Datos OWD $(TZ=America/Bogota date '+%Y-%m-%d %H:%M')"
+            git pull --rebase --quiet || true
+            git push
+          fi
