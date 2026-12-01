@@ -633,7 +633,7 @@ async function loadData(){
     const raw5=s5.length&&s5[0]["ponderacion_(%)"]!==undefined;
     const EVD=itemsToEvals(ej);
     let asigTxt="";
-    try{const A=await asigCargar();if(A&&A.rows.length){crono=asigAplicar(crono,A.rows,cal,EVD.evals);asigTxt=` · asignación: ${A.de}`}}catch(e){console.warn("asignación",e)}
+    try{const A=await asigCargar(cal,EVD.evals);if(A&&A.rows.length){crono=asigAplicar(crono,A.rows);asigTxt=` · asignación: ${A.de}`}}catch(e){console.warn("asignación",e)}
     return {cal,...EVD,s5:raw5?[]:s5,s5ev:raw5?itemsTo5S(s5):[],s5cal,crono,src:`OWD: ${EJ.de} · metas: ${CAL.de}${asigTxt}`};
   }
   if(DEMO)return {...DEMO,src:"Muestra: reporte OWD exportado 17-nov-2026 · meta sin cargar (configura CAL_URL / EJEC_URL)"};
@@ -1338,69 +1338,129 @@ setInterval(()=>{if(AUTO&&Date.now()>pausa){if(SEL_OP||SEL_PR||SEL_EV||S5P||S5A|
 setInterval(()=>$("#clock").textContent=new Date().toLocaleString("es-CO",{weekday:"long",day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"}),1000);
 
 
-/* ===== Asignación OWD UC (archivo CALENDARIZACIÓN .xlsx con hojas PRE RUTA / RUTA / POST RUTA) =====
-   Prioridad: 1) archivo cargado en este navegador con el botón "Cargar asignación"
-              2) archivo asignacion/asignacion.xlsx del repositorio (lo ven todos)
-              3) pestaña Cronograma de Google Sheets                                          */
-const ASIG_CD_DEF="DC Villavicencio";   // CD por defecto si el archivo no trae columna CD
-const ASIG_LS="tablero_uc_asig";
+/* ===== Asignación OWD UC por CD =====
+   Formatos que entiende:
+   A) CALENDARIZACIÓN: hojas PRE RUTA / RUTA / POST RUTA, columnas Evaluador (1a col) · Meta · Mes · Persona · Cargo
+   B) Lista por persona (ej. owds_nov.xlsx de Yopal): columnas NOMBRE · CARGO · PRERUTA · RUTA · POSRUTA,
+      donde cada columna de proceso trae el nombre corto del evaluador (JUAN, ERIKA, CARLOS H…); el mes sale del nombre de la hoja.
+   El CD sale de: columna CD > nombre del archivo (yopal / villavicencio) > CD donde existen los evaluadores del archivo.
+   Prioridad por CD: 1) archivo cargado en este navegador ("Cargar asignación")
+                     2) archivos del repositorio: asignacion/asignacion.xlsx y asignacion/asignacion_yopal.xlsx
+                     3) pestaña Cronograma de Google Sheets                                                         */
+const ASIG_LS="tablero_uc_asig2";
+const ASIG_REPO=["asignacion/asignacion.xlsx","asignacion/asignacion_yopal.xlsx"];
 const ASIG_HOJAS=[["pre ruta","Pre Ruta"],["post ruta","Post Ruta"],["ruta","Ruta"]];
+// apodos que no se pueden deducir del nombre (nombre corto en el archivo → nombre en Arvolution)
+const ASIG_ALIAS={"DC Yopal":{"alejandra":"Melissa Castillo Garcia"}};
+const ASIG_SALTAR=/^(vacaciones|incapacidad|incapacitado|licencia|retirado|n\/?a|no aplica|-+)$/;
 function xlsxLib(){return window.XLSX?Promise.resolve(window.XLSX):new Promise((ok,ko)=>{const sc=document.createElement("script");sc.src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";sc.onload=()=>ok(window.XLSX);sc.onerror=()=>ko(new Error("no se pudo cargar el lector de Excel"));document.head.appendChild(sc)})}
-async function asigLeer(buf){
-  const X=await xlsxLib(),wb=X.read(buf,{type:"array"}),out=[];
+const asigCdNombre=f=>/yopal/i.test(f||"")?"DC Yopal":/villavicencio|villavo/i.test(f||"")?"DC Villavicencio":"";
+async function asigLeer(buf,fname){
+  const X=await xlsxLib(),wb=X.read(buf,{type:"array",cellDates:true}),out=[];const cdF=asigCdNombre(fname);
+  const sp=s=>String(s??"").replace(/\s+/g," ").trim();
   for(const sh of wb.SheetNames){
-    const hn=norm(sh).replace(/^owd\s*/,"").replace(/\s+/g," ").trim(),pr=ASIG_HOJAS.find(([k])=>hn===k);if(!pr)continue;
     const A=X.utils.sheet_to_json(wb.Sheets[sh],{header:1,defval:"",raw:true});
-    const hi=A.findIndex(r=>r.some(c=>norm(c)==="persona"));if(hi<0)continue;
-    const H=A[hi].map(c=>norm(c));const ix=f=>H.findIndex(f);
-    const cEv=0,cMeta=ix(h=>h.startsWith("meta")),cMes=ix(h=>h==="mes"),cAno=ix(h=>h==="ano"||h==="año"||h==="anio"),cCd=ix(h=>h==="cd"||h==="agencia"),cPer=ix(h=>h==="persona"),cCar=ix(h=>h==="cargo");
-    let ev="",meta="",mes="",ano="",cd="";
+    const hn=norm(sh).replace(/^owd\s*/,"").replace(/\s+/g," ").trim(),pr=ASIG_HOJAS.find(([k])=>hn===k);
+    if(pr){ // formato A
+      const hi=A.findIndex(r=>r.some(c=>norm(c)==="persona"));if(hi<0)continue;
+      const H=A[hi].map(c=>norm(c));const ix=f=>H.findIndex(f);
+      const cMeta=ix(h=>h.startsWith("meta")),cMes=ix(h=>h==="mes"),cAno=ix(h=>h==="ano"||h==="año"||h==="anio"),cCd=ix(h=>h==="cd"||h==="agencia"),cPer=ix(h=>h==="persona"),cCar=ix(h=>h==="cargo");
+      let ev="",meta="",mes="",ano="",cd="";
+      for(const r of A.slice(hi+1)){
+        if(sp(r[0])){ev=sp(r[0]);meta=cMeta>=0?r[cMeta]:"";mes=cMes>=0?r[cMes]:mes;if(cAno>=0&&r[cAno])ano=r[cAno];if(cCd>=0&&r[cCd])cd=sp(r[cCd])}
+        const per=sp(r[cPer]);if(!per||!ev)continue;
+        out.push({cd:cd||cdF||"DC Villavicencio",mes:num(mes),ano:ano?num(ano):"",evaluador:ev,proceso:pr[1],meta:num(meta),semana:"",evaluado:per,cargo:sp(r[cCar])});
+      }
+      continue;
+    }
+    // formato B: una fila por persona con columnas PRERUTA / RUTA / POSRUTA
+    const hi=A.findIndex(r=>{const h=r.map(c=>norm(c).replace(/[^a-z]/g,""));return h.includes("nombre")&&h.some(x=>x==="ruta")});if(hi<0)continue;
+    const H=A[hi].map(c=>norm(c).replace(/[^a-z]/g,""));const ix=f=>H.findIndex(f);
+    const cPer=ix(h=>h==="nombre"),cCar=ix(h=>h==="cargo"),cCd=ix(h=>h==="cd"||h==="agencia"),cMes=ix(h=>h==="mes");
+    const cols=[[ix(h=>h==="preruta"),"Pre Ruta"],[ix(h=>h==="ruta"),"Ruta"],[ix(h=>h==="posruta"||h==="postruta"),"Post Ruta"]].filter(([i])=>i>=0);
+    const mesHoja=MESES.findIndex(m=>norm(sh).includes(norm(m)))+1;
     for(const r of A.slice(hi+1)){
-      if(String(r[cEv]).trim()){ev=String(r[cEv]).trim();meta=cMeta>=0?r[cMeta]:"";mes=cMes>=0?r[cMes]:mes;if(cAno>=0&&r[cAno])ano=r[cAno];if(cCd>=0&&r[cCd])cd=String(r[cCd]).trim()}
-      const per=String(r[cPer]||"").replace(/\s+/g," ").trim();if(!per||!ev)continue;
-      out.push({cd:cd||ASIG_CD_DEF,mes:num(mes),ano:ano?num(ano):"",evaluador:ev,proceso:pr[1],meta:num(meta),semana:"",evaluado:per,cargo:String(r[cCar]||"").replace(/\s+/g," ").trim()});
+      const per=sp(r[cPer]);if(!per)continue;
+      for(const [i,lab] of cols){const ev=sp(r[i]);if(!ev||ASIG_SALTAR.test(norm(ev)))continue;
+        out.push({cd:(cCd>=0&&sp(r[cCd]))||cdF||"",mes:cMes>=0&&num(r[cMes])?num(r[cMes]):mesHoja,ano:"",evaluador:ev,corto:true,proceso:lab,meta:"",semana:"",evaluado:per,cargo:sp(r[cCar])})}
     }
   }
   return out;
 }
-async function asigCargar(){
-  try{const l=JSON.parse(localStorage.getItem(ASIG_LS)||"null");if(l&&l.rows&&l.rows.length)return {rows:l.rows,de:`archivo "${l.nombre}" cargado en este equipo`}}catch(e){}
-  if(!location.protocol.startsWith("http"))return null;
-  try{const r=await fetch("asignacion/asignacion.xlsx?_="+Date.now(),{cache:"no-store"});if(!r.ok)return null;
-    const rows=await asigLeer(await r.arrayBuffer());return rows.length?{rows,de:"archivo del repositorio"}:null}catch(e){return null}
+async function asigRepo(){
+  if(!location.protocol.startsWith("http"))return [];
+  const R=await Promise.all(ASIG_REPO.map(async u=>{try{const r=await fetch(u+"?_="+Date.now(),{cache:"no-store"});if(!r.ok)return [];return await asigLeer(await r.arrayBuffer(),u)}catch(e){return []}}));
+  return R.flat();
 }
-// une los nombres cortos de evaluador del archivo ("Jhon Garcia") con el nombre completo que usa Arvolution
+function asigLocal(){try{const l=JSON.parse(localStorage.getItem(ASIG_LS)||"null");return l&&l.cds?l:null}catch(e){return null}}
+// evaluadores de Pre Ruta / Ruta / Post Ruta por CD (de las metas y de lo ejecutado)
+function asigCands(cal,evals){
+  const esUC=pr=>/^(pre ?ruta|ruta|post ?ruta)\b/.test(norm(pr).replace(/\s*\d+$/,""));
+  const out=[],seen=new Set();const add=(cd,n,uc)=>{n=String(n||"").trim();const k=cd+"|"+norm(n);if(!n)return;if(!seen.has(k)){seen.add(k);out.push({cd,n,uc})}else if(uc)out.find(c=>c.cd+"|"+norm(c.n)===k).uc=true};
+  evals.forEach(e=>add(e.agencia,e.evaluador,esUC(e.proceso)));cal.forEach(c=>add(c.cd||c.agencia,c.nombre||c.evaluador,esUC(c.proceso_a_cargo||c.proceso||"")));
+  return out;
+}
+const asigT=s=>pLt(s).split(" ").filter(x=>x.length>1);
+const asigTk=(a,b)=>{const srt=x=>[...x].sort().join("");return pTk(a,b)||(Math.min(a.length,b.length)>=4&&(pLev1(a,b)||(a.length===b.length&&srt(a)===srt(b))))};
+// nombres cortos ("ERIKA", "VALENTINA", "CARLOS H"): cada uno se asigna al único evaluador de ese CD que lo contiene;
+// si hay varios posibles se descartan los que ya tomó otro nombre corto del mismo archivo
+function asigResolverCortos(toks,cd,cands){
+  const C=cands.filter(c=>c.cd===cd&&c.uc);const al=ASIG_ALIAS[cd]||{};const map={};
+  const S=new Map(toks.map(t=>{const a=al[norm(t)];if(a)return [t,new Set([a])];const A=asigT(t);
+    return [t,new Set(C.filter(c=>{const B=asigT(c.n);return A.length&&A.every(x=>B.some(y=>asigTk(x,y)))}).map(c=>c.n))]}));
+  let cambio=true;while(cambio){cambio=false;
+    for(const [t,s] of S)if(s.size===1&&!map[t]){map[t]=[...s][0];cambio=true;for(const [t2,s2] of S)if(t2!==t&&s2.size>1)s2.delete(map[t])}}
+  return map;
+}
+function asigDetectarCd(rows,cands){
+  const toks=[...new Set(rows.map(r=>r.evaluador))];const cds=[...new Set(cands.map(c=>c.cd))];
+  let best="",bs=-1;for(const cd of cds){const n=Object.keys(asigResolverCortos(toks,cd,cands)).length;if(n>bs){bs=n;best=cd}}return best;
+}
+// une los nombres de evaluador del archivo ("Jhon Garcia") con el nombre completo que usa Arvolution
 function asigEvaluador(n,cd,cands){
-  const T=s=>pLt(s).split(" ").filter(x=>x.length>1);
-  const srt=x=>[...x].sort().join("");
-  const tk=(a,b)=>pTk(a,b)||(Math.min(a.length,b.length)>=4&&(pLev1(a,b)||(a.length===b.length&&srt(a)===srt(b))));
-  const A=T(n);let best=null,bs=0,tie=false,con1=0;
-  for(const c of cands){if(c.cd!==cd)continue;const B=T(c.n);const sc=A.filter(x=>B.some(y=>tk(x,y))).length;if(sc>0)con1++;
+  const A=asigT(n);let best=null,bs=0,tie=false,con1=0;
+  for(const c of cands){if(c.cd!==cd)continue;const B=asigT(c.n);const sc=A.filter(x=>B.some(y=>asigTk(x,y))).length;if(sc>0)con1++;
     if(sc>bs){bs=sc;best=c.n;tie=false}else if(sc===bs&&sc>0&&best&&norm(best)!==norm(c.n))tie=true}
-  // vale si coinciden 2+ palabras, o si solo un evaluador del CD comparte alguna palabra (ej. "BRITO NIGER")
   return best&&!tie&&(bs>=Math.min(2,A.length)||(bs>=1&&con1===1))?best:n;
 }
-function asigAplicar(crono,rows,cal,evals){
+function asigNormalizar(rows,cal,evals){
   const Yd=(()=>{const ds=evals.map(e=>parseDate(e.fecha)).filter(Boolean);return ds.length?new Date(Math.max(...ds)).getFullYear():new Date().getFullYear()})();
-  const cands=[],seen=new Set();const add=(cd,n)=>{n=String(n||"").trim();const k=cd+"|"+norm(n);if(n&&!seen.has(k)){seen.add(k);cands.push({cd,n})}};
-  evals.forEach(e=>add(e.agencia,e.evaluador));cal.forEach(c=>add(c.cd||c.agencia,c.nombre||c.evaluador));
-  const R=rows.map(r=>({...r,ano:r.ano||Yd,evaluador:asigEvaluador(r.evaluador,r.cd,cands)}));
-  const tapa=new Set(R.map(r=>r.cd+"|"+r.mes+"|"+r.ano));
+  const cands=asigCands(cal,evals);
+  const sinCd=rows.filter(r=>!r.cd);if(sinCd.length){const cd=asigDetectarCd(sinCd,cands);sinCd.forEach(r=>r.cd=cd)}
+  const out=[];
+  for(const cd of new Set(rows.map(r=>r.cd))){
+    const Rc=rows.filter(r=>r.cd===cd);const mapa=asigResolverCortos([...new Set(Rc.filter(r=>r.corto).map(r=>r.evaluador))],cd,cands);
+    for(const r of Rc)out.push({...r,ano:r.ano||Yd,evaluador:r.corto?(mapa[r.evaluador]||r.evaluador):asigEvaluador(r.evaluador,cd,cands)});
+  }
+  return out;
+}
+async function asigCargar(cal,evals){
+  const repo=asigNormalizar(await asigRepo(),cal,evals),loc=asigLocal();
+  const cdsLoc=new Set(loc?Object.keys(loc.cds):[]);
+  const rows=repo.filter(r=>!cdsLoc.has(r.cd));if(loc)for(const cd of cdsLoc)rows.push(...loc.cds[cd].rows);
+  const de=[...new Set(rows.map(r=>r.cd))].map(cd=>`${short(cd)} ${cdsLoc.has(cd)?"(archivo de este equipo)":"(repositorio)"}`).join(", ");
+  return rows.length?{rows,de}:null;
+}
+function asigAplicar(crono,rows){
+  const tapa=new Set(rows.map(r=>r.cd+"|"+r.mes+"|"+r.ano));
   const esUC=pr=>/^(pre ?ruta|ruta|post ?ruta)\b/.test(norm(pr).replace(/\s*\d+$/,""));
-  return crono.filter(c=>!(esUC(c.proceso)&&tapa.has(c.cd+"|"+num(c.mes)+"|"+num(c.ano||c.anio)))).concat(R);
+  return crono.filter(c=>!(esUC(c.proceso)&&tapa.has(c.cd+"|"+num(c.mes)+"|"+num(c.ano||c.anio)))).concat(rows);
 }
 async function asigSubir(f){
   const st=$("#pAsigEst");st.textContent="Leyendo "+f.name+"…";
-  try{const rows=await asigLeer(await f.arrayBuffer());
-    if(!rows.length){st.textContent="El archivo no tiene hojas PRE RUTA / RUTA / POST RUTA con columna Persona";return}
-    localStorage.setItem(ASIG_LS,JSON.stringify({nombre:f.name,fecha:new Date().toISOString(),rows}));
+  try{const raw=await asigLeer(await f.arrayBuffer(),f.name);
+    if(!raw.length){st.textContent="No reconozco el formato: necesito hojas PRE RUTA / RUTA / POST RUTA, o columnas NOMBRE · PRERUTA · RUTA · POSRUTA";return}
+    const rows=asigNormalizar(raw,DATA.cal||[],DATA.evals||[]);
+    const l=asigLocal()||{cds:{}};
+    for(const cd of new Set(rows.map(r=>r.cd)))l.cds[cd]={nombre:f.name,fecha:new Date().toISOString(),rows:rows.filter(r=>r.cd===cd)};
+    localStorage.setItem(ASIG_LS,JSON.stringify(l));
     await refresh()}
   catch(e){st.textContent="No se pudo leer: "+(e.message||e)}
 }
-function asigEstado(){const st=$("#pAsigEst");if(!st)return;let l=null;try{l=JSON.parse(localStorage.getItem(ASIG_LS)||"null")}catch(e){}
+function asigEstado(){const st=$("#pAsigEst");if(!st)return;const l=asigLocal();
   $("#pAsigQ").style.display=l?"":"none";
-  if(l)st.textContent=`Asignación: "${l.nombre}" (${l.rows.length} OWD) cargado en este equipo`;
-  else st.textContent=DATA&&/asignación: archivo del repositorio/.test(DATA.src)?"Asignación: archivo del repositorio":"Asignación: cronograma de Google Sheets"}
+  const m=DATA&&DATA.src.match(/asignación: (.*)$/);
+  st.textContent=m?`Asignación: ${m[1]}`+(l?" · "+Object.entries(l.cds).map(([cd,x])=>`${short(cd)}: "${x.nombre}"`).join(", "):""):"Asignación: cronograma de Google Sheets"}
 /* ===== Pendientes por evaluar: operativos del cronograma vs. OWD ejecutadas (Pre Ruta, Ruta, Post Ruta) ===== */
 let P_SOLO=true, P_BUS="", P_ROWS=[], P_MES="", P_FUERA=[], P_VISTA="pend";
 const P_PROC=[["pre ruta","Pre Ruta"],["ruta","Ruta"],["post ruta","Post Ruta"]];
@@ -1520,7 +1580,7 @@ function descargarPend(){
 }
 $("#pAsig").onclick=e=>{e.stopPropagation();touch();$("#pAsigF").click()};
 $("#pAsigF").onchange=e=>{const f=e.target.files[0];e.target.value="";if(f)asigSubir(f)};
-$("#pAsigQ").onclick=async e=>{e.stopPropagation();if(!confirm("¿Dejar de usar el archivo cargado en este equipo?"))return;try{localStorage.removeItem(ASIG_LS)}catch(_){}await refresh()};
+$("#pAsigQ").onclick=async e=>{e.stopPropagation();if(!confirm("¿Dejar de usar el archivo cargado en este equipo?"))return;try{localStorage.removeItem(ASIG_LS);localStorage.removeItem("tablero_uc_asig")}catch(_){}await refresh()};
 $("#pXl").onclick=e=>{e.stopPropagation();touch();descargarPend()};
 $("#pFue").onclick=e=>{e.stopPropagation();P_VISTA=P_VISTA==="fuera"?"pend":"fuera";touch();renderPend()};
 $("#pSolo").onclick=e=>{e.stopPropagation();P_SOLO=!P_SOLO;$("#pSolo").classList.toggle("on",P_SOLO);touch();renderPend()};
