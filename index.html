@@ -554,7 +554,7 @@ const CONFIG = {
   S5CAL_URL: "",  // pestaña 5S Calendarizacion (asignadas por responsable y subárea)
   S5_URL:   "",   // pestaña 5S Ejecucion (reporte 5S del mes, columnas A–W)   // pestaña 5S
   CRONO_URL:"", // pestaña Cronograma OWD (a quién evalúa cada líder)
-  REPO_DATA:"https://raw.githubusercontent.com/mateopadillita0529-cell/tablero-owd-5s/main/data/", // datos que trae GitHub Actions desde Arvolution cada 15 min
+  REPO_DATA:"", // ya no se usa el repositorio de Mateo: los datos salen solo de cpedrazapa-boop/tablero-uc
   REPO_FRESCO_H:3, // si una fuente de Arvolution tiene más de 3 h sin actualizar, se usa la hoja de Google
   ACC_URL:  "",   // pestaña Acciones (acciones DPO Evolution del año, Villavicencio + Yopal)
   ACC_REFRESH_MIN: 30,    // las acciones pesan más: se releen cada 30 min
@@ -638,14 +638,12 @@ function itemsTo5S(items){
 async function get(url,ms){const ac=ms?new AbortController():null,t=ac?setTimeout(()=>ac.abort(),ms):0;try{const r=await fetch(url+(url.includes("?")?"&":"?")+"_="+Date.now(),{cache:"no-store",signal:ac?ac.signal:undefined});if(!r.ok)throw new Error("HTTP "+r.status);return await r.text()}finally{clearTimeout(t)}}
 // Datos publicados por GitHub Actions en data/. Se leen primero desde el MISMO sitio del tablero (github.io),
 // que funciona aunque la red bloquee Google o raw.githubusercontent.com; luego desde raw.githubusercontent.com.
-// Datos de Arvolution: hay dos copias:
-//   1) la de este repositorio (tablero-uc), que se actualiza solo a mano con el botón ⚡
-//   2) la del repositorio original (tablero-owd-5s), que GitHub Actions actualiza cada 15 min
-// En cada lectura se usa la que tenga los datos de OWD más recientes; si una falla, se usa la otra.
-// Con ⟳ se pide la última versión exacta (commit) para saltar la caché de raw.githubusercontent (hasta 5 min).
+// Datos de Arvolution: salen solo de este repositorio (tablero-uc). Se actualizan únicamente con el botón ⚡
+// (que corre la sincronización con Arvolution si el equipo tiene token guardado).
+// Al leer se pide la última versión exacta (commit) para saltar la caché de raw.githubusercontent.
 const REPO_PROPIO="https://raw.githubusercontent.com/cpedrazapa-boop/tablero-uc/main/data/";
 const ACTIONS_URL="https://github.com/cpedrazapa-boop/tablero-uc/actions/workflows/arvolution.yml";
-let REPO_ORDEN=[REPO_PROPIO,CONFIG.REPO_DATA].filter(Boolean),REPO_FIJO={};
+let REPO_ORDEN=[REPO_PROPIO],REPO_FIJO={};
 const REPO_BASES=()=>REPO_ORDEN.map(b=>REPO_FIJO[b]||b);
 async function repoSha(base){
   const m=base.match(/githubusercontent\.com\/([^/]+)\/([^/]+)\/main\//);if(!m)return "";
@@ -657,7 +655,7 @@ let REPO_FORZAR=false;
 async function getRepo(archivo){let err;for(const b of REPO_BASES()){try{const t=await get(b+archivo,15000);if(t.trim()&&t.trim()[0]!=="<")return t;err=new Error("vacío")}catch(e){err=e}}throw err||new Error("sin repo")}
 let REPO_EST=null;
 async function repoEstado(){
-  const bases=[REPO_PROPIO,CONFIG.REPO_DATA].filter(Boolean);REPO_FIJO={};
+  const bases=[REPO_PROPIO];REPO_FIJO={};
   if(REPO_FORZAR){const sh=await Promise.all(bases.map(repoSha));bases.forEach((b,i)=>{if(sh[i])REPO_FIJO[b]=b.replace("/main/","/"+sh[i]+"/")})}
   const E=await Promise.all(bases.map(async b=>{try{return JSON.parse(await get((REPO_FIJO[b]||b)+"estado.json",10000))}catch(e){return null}}));
   const hora=e=>{const x=e&&e.fuentes&&e.fuentes.owd;return x&&x.ok&&x.actualizado?+new Date(x.actualizado):0};
