@@ -415,7 +415,7 @@ footer{font-size:calc(.8*var(--u));color:var(--mut);display:flex;justify-content
 <header>
   <div class="brand"><h1>OWD · UC</h1><p id="mes">—</p></div>
   <div class="spacer"></div>
-  <div class="status"><div class="dot" id="dot"></div><span id="upd">Cargando…</span><button id="forzar" title="Actualizar ya: traer la última versión de los datos publicada">⟳</button><button id="rayo" title="Traer de Arvolution los datos de este momento (≈1 min). Clic derecho: configurar token">⚡</button></div>
+  <div class="status"><div class="dot" id="dot"></div><span id="upd">Cargando…</span><button id="forzar" style="display:none">⟳</button><button id="rayo" title="Actualizar: trae lo último de GitHub (con token en este equipo, primero pide datos nuevos a Arvolution, ≈1 min). Clic derecho: token">⚡</button></div>
   <div class="tg">
     <button id="tgAuto" class="on" title="Cambiar de pantalla automáticamente si nadie toca"><span>⟳ Auto</span><span class="sw"></span></button>
     <button id="tgGrp" title="Vista fija: solo UC (distribución)" style="cursor:default"><span id="grpTxt">⇄ <b>Ambos</b></span></button>
@@ -1648,7 +1648,7 @@ async function rayo(){
     u.textContent="Pidiendo datos…";
     const r=await gh(`/actions/workflows/${GH_WF}/dispatches`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ref:"main"})});
     if(r.status===401||r.status===403||r.status===404){try{localStorage.removeItem(GH_LS)}catch(_){}
-      alert("El token de GitHub no sirve o venció (error "+r.status+"). Vuelve a oprimir ⚡ para poner uno nuevo.");u.textContent="Token inválido";return}
+      console.warn("token GitHub inválido o vencido",r.status);RAYO_ON=false;b.classList.remove("girando");return rayoSimple()}
     if(!r.ok)throw new Error("GitHub respondió "+r.status);
     let run=null;
     for(let i=0;i<60;i++){ // hasta ~5 min
@@ -1658,17 +1658,19 @@ async function rayo(){
       u.textContent=run?(run.status==="completed"?"Listo, cargando…":"Arvolution… "+seg()):"En cola… "+seg();
       if(run&&run.status==="completed")break;
     }
-    if(!run||run.status!=="completed"){u.textContent="Sigue corriendo";alert("La actualización está tardando más de lo normal. Oprime ⟳ en un par de minutos.");return}
-    if(run.conclusion!=="success"){u.textContent="Falló";if(confirm("La actualización falló en GitHub. ¿Abrir el detalle?"))window.open(run.html_url,"_blank","noopener");return}
+    if(!run||run.status!=="completed"||run.conclusion!=="success")console.warn("actualización Arvolution",run&&run.status,run&&run.conclusion);
     await new Promise(ok=>setTimeout(ok,3000));
     REPO_FORZAR=true;try{await refresh()}finally{REPO_FORZAR=false}
-  }catch(e){console.error(e);u.textContent="Error";alert("No se pudo actualizar: "+(e.message||e))}
+  }catch(e){console.error(e);REPO_FORZAR=true;try{await refresh()}catch(_){}finally{REPO_FORZAR=false}}
   finally{RAYO_ON=false;b.classList.remove("girando")}
 }
 function rayoConfig(){
   const d=$("#ghdlg");d.style.display="flex";$("#ghtok").value="";setTimeout(()=>$("#ghtok").focus(),50);
 }
-$("#rayo").onclick=e=>{e.stopPropagation();touch&&touch();if(ghTok())rayo();else rayoConfig()};
+// ⚡ nunca abre ventanas: con token en este equipo pide datos nuevos a Arvolution; sin token trae lo último publicado en GitHub
+async function rayoSimple(){if(RAYO_ON)return;const b=$("#rayo");RAYO_ON=true;b.classList.add("girando");$("#upd").textContent="Actualizando…";
+  REPO_FORZAR=true;try{await refresh()}finally{REPO_FORZAR=false;RAYO_ON=false;b.classList.remove("girando")}}
+$("#rayo").onclick=e=>{e.stopPropagation();touch&&touch();ghTok()?rayo():rayoSimple()};
 $("#rayo").oncontextmenu=e=>{e.preventDefault();rayoConfig()};
 $("#ghok").onclick=()=>{const v=$("#ghtok").value.trim();if(!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(v)){alert("Eso no parece un token de GitHub (empieza por github_pat_)");return}
   try{localStorage.setItem(GH_LS,v)}catch(_){}$("#ghdlg").style.display="none";rayo()};
