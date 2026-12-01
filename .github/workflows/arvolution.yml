@@ -1,7 +1,9 @@
 name: Actualizar OWD desde Arvolution
 
 on:
-  workflow_dispatch:   # solo a mano: botón ⚡ del tablero → "Run workflow" (tarda 1-2 min)
+  schedule:
+    - cron: "4,19,34,49 * * * *"   # cada 15 min con tu usuario de Arvolution (GitHub a veces lo retrasa unos minutos)
+  workflow_dispatch:               # a mano: botón ⚡ del tablero (con token) o "Run workflow" (tarda 1-2 min)
 
 permissions:
   contents: write

@@ -1,6 +1,6 @@
 """Sincroniza el tablero OWD · 5S · Acciones con DPO Evolution (dpo.arvolution.com).
 
-Lo ejecuta GitHub Actions a mano (.github/workflows/arvolution.yml).
+Lo ejecuta GitHub Actions cada 15 minutos o a mano (.github/workflows/arvolution.yml).
 Credenciales: secretos del repositorio ARVOLUTION_EMAIL y ARVOLUTION_PASSWORD
 (nunca se escriben en el código ni en los datos publicados).
 
@@ -204,7 +204,8 @@ COLS_OWD = ["Agencia", "Evaluador", "Posición Evaluador", "Evaluado", "Fecha ev
             "Proceso", "Tarea", "Descripción", "Puntuación"]
 
 
-def procesar_owd(data):
+def filas_owd(data):
+    """Filas del reporte OWD con las columnas de COLS_OWD (fechas como texto)."""
     rows = filas_reporte(data)
     h = [str(x).strip() if x else "" for x in rows[0]]
     falt = [c for c in COLS_OWD if c not in h]
@@ -219,7 +220,35 @@ def procesar_owd(data):
         nok = str(r[I["Puntuación"]] or "").strip().lower() == "no ok"
         v[COLS_OWD.index("Descripción")] = r[I["Descripción"]] if nok else ""
         v[COLS_OWD.index("Tarea")] = r[I["Tarea"]] if nok else ""
+        v = [x.strftime("%Y-%m-%d %H:%M:%S") if isinstance(x, (dt.datetime, dt.date)) else x for x in v]
         out.append(v)
+    return out
+
+
+def mes_de(v):
+    """'2026-11' a partir de la fecha de evaluación (texto 'AAAA-MM-DD …' o 'DD/MM/AAAA …')."""
+    t = str(v or "").strip()
+    m = re.match(r"(\d{4})-(\d{2})", t)
+    if m:
+        return f"{m.group(1)}-{m.group(2)}"
+    m = re.match(r"(\d{1,2})/(\d{1,2})/(\d{4})", t)
+    return f"{m.group(3)}-{int(m.group(2)):02d}" if m else ""
+
+
+def procesar_owd(datas, meses_nuevos, conservar):
+    """Une los meses recién descargados con lo que ya había en data/owd_ejecucion.csv.
+    meses_nuevos: meses que se reemplazan por la descarga; conservar: meses viejos que se mantienen (el resto se borra)."""
+    out = []
+    for d in datas:
+        out += filas_owd(d)
+    p = os.path.join(OUT, "owd_ejecucion.csv")
+    if os.path.exists(p):
+        with open(p, encoding="utf-8") as f:
+            r = csv.reader(f)
+            h = next(r, [])
+            if h == COLS_OWD:
+                i = COLS_OWD.index("Fecha evaluación")
+                out += [x for x in r if mes_de(x[i]) in conservar and mes_de(x[i]) not in meses_nuevos]
     escribir_csv("owd_ejecucion.csv", COLS_OWD, out)
     owd = len({(r[4], r[7], r[1], r[3]) for r in out})
     return {"filas": len(out), "owd": owd}
@@ -372,8 +401,18 @@ def main():
         t0 = time.time()
         try:
             if f == "owd":
-                data = a.owd_xlsx if local else descargar_mes(s, "/api/v1/owd/excel", ahora)
-                res = procesar_owd(data)
+                # se guarda el mes actual y el anterior; los primeros 5 días del mes también se vuelve a bajar
+                # el mes anterior (para no perder OWD registradas tarde)
+                ant = ahora.replace(day=1) - dt.timedelta(days=1)
+                m_act, m_ant = ahora.strftime("%Y-%m"), ant.strftime("%Y-%m")
+                if local:
+                    datas, nuevos = [a.owd_xlsx], {m_act}
+                else:
+                    datas, nuevos = [descargar_mes(s, "/api/v1/owd/excel", ahora)], {m_act}
+                    if ahora.day <= 5:
+                        datas.append(descargar_mes(s, "/api/v1/owd/excel", ant.replace(hour=23, minute=59)))
+                        nuevos.add(m_ant)
+                res = procesar_owd(datas, nuevos, {m_act, m_ant})
             elif f == "5s":
                 data = a.s5_xlsx if local else descargar_mes(s, "/api/v1/5s/excel", ahora)
                 res = procesar_5s(data)

@@ -638,8 +638,8 @@ function itemsTo5S(items){
 async function get(url,ms){const ac=ms?new AbortController():null,t=ac?setTimeout(()=>ac.abort(),ms):0;try{const r=await fetch(url+(url.includes("?")?"&":"?")+"_="+Date.now(),{cache:"no-store",signal:ac?ac.signal:undefined});if(!r.ok)throw new Error("HTTP "+r.status);return await r.text()}finally{clearTimeout(t)}}
 // Datos publicados por GitHub Actions en data/. Se leen primero desde el MISMO sitio del tablero (github.io),
 // que funciona aunque la red bloquee Google o raw.githubusercontent.com; luego desde raw.githubusercontent.com.
-// Datos de Arvolution: salen solo de este repositorio (tablero-uc). Se actualizan únicamente con el botón ⚡
-// (que corre la sincronización con Arvolution si el equipo tiene token guardado).
+// Datos de Arvolution: salen solo de este repositorio (tablero-uc). GitHub Actions los actualiza cada 15 min
+// con el usuario de Arvolution guardado en los secretos; el botón ⚡ (con token) lo corre al instante.
 // Al leer se pide la última versión exacta (commit) para saltar la caché de raw.githubusercontent.
 const REPO_PROPIO="https://raw.githubusercontent.com/cpedrazapa-boop/tablero-uc/main/data/";
 const ACTIONS_URL="https://github.com/cpedrazapa-boop/tablero-uc/actions/workflows/arvolution.yml";
