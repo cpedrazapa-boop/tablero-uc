@@ -30,11 +30,6 @@ jobs:
           ARVOLUTION_PASSWORD: ${{ secrets.ARVOLUTION_PASSWORD }}
         run: python sync/arvolution_sync.py --solo owd
 
-      - name: Copiar pestañas del Google Sheet (metas y cronograma)
-        if: always()
-        continue-on-error: true
-        run: python sync/copiar_sheet.py
-
       - name: Publicar datos
         if: always()
         run: |

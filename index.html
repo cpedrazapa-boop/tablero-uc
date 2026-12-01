@@ -549,14 +549,14 @@ footer{font-size:calc(.8*var(--u));color:var(--mut);display:flex;justify-content
    (Archivo → Compartir → Publicar en la web → pestaña → .csv)
    ========================================================= */
 const CONFIG = {
-  CAL_URL:  "https://docs.google.com/spreadsheets/d/e/2PACX-1vQyHRo_zf82GSnK8j-AuqQxKv0-6UndzVnI0JoYxDuE9zrFyfwXH1n-DKtmdTTpmlgmUYdf6Vw1BSfk/pub?single=true&output=csv&gid=2125678182",   // pestaña Calendarizacion
-  EJEC_URL: "https://docs.google.com/spreadsheets/d/e/2PACX-1vQyHRo_zf82GSnK8j-AuqQxKv0-6UndzVnI0JoYxDuE9zrFyfwXH1n-DKtmdTTpmlgmUYdf6Vw1BSfk/pub?single=true&output=csv&gid=609044487",   // pestaña Ejecucion
-  S5CAL_URL: "https://docs.google.com/spreadsheets/d/e/2PACX-1vQyHRo_zf82GSnK8j-AuqQxKv0-6UndzVnI0JoYxDuE9zrFyfwXH1n-DKtmdTTpmlgmUYdf6Vw1BSfk/pub?single=true&output=csv&gid=883540097",  // pestaña 5S Calendarizacion (asignadas por responsable y subárea)
-  S5_URL:   "https://docs.google.com/spreadsheets/d/e/2PACX-1vQyHRo_zf82GSnK8j-AuqQxKv0-6UndzVnI0JoYxDuE9zrFyfwXH1n-DKtmdTTpmlgmUYdf6Vw1BSfk/pub?single=true&output=csv&gid=706461347",   // pestaña 5S Ejecucion (reporte 5S del mes, columnas A–W)   // pestaña 5S
-  CRONO_URL:"https://docs.google.com/spreadsheets/d/e/2PACX-1vQyHRo_zf82GSnK8j-AuqQxKv0-6UndzVnI0JoYxDuE9zrFyfwXH1n-DKtmdTTpmlgmUYdf6Vw1BSfk/pub?single=true&output=csv&gid=1978186806", // pestaña Cronograma OWD (a quién evalúa cada líder)
+  CAL_URL:  "",   // pestaña Calendarizacion
+  EJEC_URL: "",   // pestaña Ejecucion
+  S5CAL_URL: "",  // pestaña 5S Calendarizacion (asignadas por responsable y subárea)
+  S5_URL:   "",   // pestaña 5S Ejecucion (reporte 5S del mes, columnas A–W)   // pestaña 5S
+  CRONO_URL:"", // pestaña Cronograma OWD (a quién evalúa cada líder)
   REPO_DATA:"https://raw.githubusercontent.com/mateopadillita0529-cell/tablero-owd-5s/main/data/", // datos que trae GitHub Actions desde Arvolution cada 15 min
   REPO_FRESCO_H:3, // si una fuente de Arvolution tiene más de 3 h sin actualizar, se usa la hoja de Google
-  ACC_URL:  "https://docs.google.com/spreadsheets/d/e/2PACX-1vQyHRo_zf82GSnK8j-AuqQxKv0-6UndzVnI0JoYxDuE9zrFyfwXH1n-DKtmdTTpmlgmUYdf6Vw1BSfk/pub?single=true&output=csv&gid=573517840",   // pestaña Acciones (acciones DPO Evolution del año, Villavicencio + Yopal)
+  ACC_URL:  "",   // pestaña Acciones (acciones DPO Evolution del año, Villavicencio + Yopal)
   ACC_REFRESH_MIN: 30,    // las acciones pesan más: se releen cada 30 min
   MES: "",                // "" = automático (mes más reciente con datos). O fijo: "2026-11"
   CONTAR_REACTIVAS: true, // ¿las OWD reactivas suman al cumplimiento?
@@ -667,30 +667,32 @@ async function repoEstado(){
   if(REPO_EST)for(const x of ord.slice(1))if(x.e&&x.e.fuentes)for(const [k,v] of Object.entries(x.e.fuentes))if(!REPO_EST.fuentes[k])REPO_EST.fuentes[k]=v;
   return REPO_EST}
 const repoOK=f=>{const x=REPO_EST&&REPO_EST.fuentes&&REPO_EST.fuentes[f];if(!x||!x.actualizado)return false;return Date.now()-new Date(x.actualizado)<CONFIG.REPO_FRESCO_H*36e5};
-const repoHora=f=>{const x=REPO_EST&&REPO_EST.fuentes&&REPO_EST.fuentes[f];return x&&x.actualizado?new Date(x.actualizado).toLocaleTimeString("es-CO",{hour:"2-digit",minute:"2-digit"}):""};
+const repoHora=f=>{const x=REPO_EST&&REPO_EST.fuentes&&REPO_EST.fuentes[f];if(!x||!x.actualizado)return "";const d=new Date(x.actualizado),h=d.toLocaleTimeString("es-CO",{hour:"2-digit",minute:"2-digit"});return d.toDateString()===new Date().toDateString()?h:`${d.getDate()}-${MESES[d.getMonth()].slice(0,3)} ${h}`};
 // Hoja de Google con respaldo: si Google está bloqueado, usa la copia que GitHub guarda en data/sheet_*.csv
 async function hoja(url,espejo){
   if(url){try{return {rows:parseCSV(await get(url,10000)),de:"Google Sheets"}}catch(e){console.warn("sheet",espejo,e)}}
   return {rows:parseCSV(await getRepo(espejo)),de:"copia GitHub"};
 }
 async function fuente(f,archivo,urlSheet){
-  if(repoOK(f)){try{return {rows:parseCSV(await getRepo(archivo)),de:"Arvolution "+repoHora(f)}}catch(e){console.warn("repo",f,e)}}
+  if(repoOK(f)||!urlSheet){try{return {rows:parseCSV(await getRepo(archivo)),de:"Arvolution "+repoHora(f)}}catch(e){console.warn("repo",f,e)}}
   return urlSheet?hoja(urlSheet,"sheet_"+archivo):{rows:[],de:"—"};
 }
 async function loadData(){
-  if(CONFIG.EJEC_URL||CONFIG.CAL_URL){
-    await repoEstado();
-    const [CAL,EJ,S5,S5C,CR]=await Promise.all([hoja(CONFIG.CAL_URL,"sheet_calendario.csv"),fuente("owd","owd_ejecucion.csv",CONFIG.EJEC_URL),Promise.resolve({rows:[],de:""}),Promise.resolve({rows:[]}),hoja(CONFIG.CRONO_URL,"sheet_cronograma.csv").catch(()=>({rows:[]}))]);
-    const cal=CAL.rows,s5cal=S5C.rows;let crono=CR.rows;
-    const ej=EJ.rows,s5=S5.rows;
-    const raw5=s5.length&&s5[0]["ponderacion_(%)"]!==undefined;
-    const EVD=itemsToEvals(ej);
-    let asigTxt="";
-    try{const A=await asigCargar(cal,EVD.evals);if(A&&A.rows.length){crono=asigAplicar(crono,A.rows);asigTxt=` · asignación: ${A.de}`}}catch(e){console.warn("asignación",e)}
-    return {cal,...EVD,s5:raw5?[]:s5,s5ev:raw5?itemsTo5S(s5):[],s5cal,crono,src:`OWD: ${EJ.de} · metas: ${CAL.de}${asigTxt}`};
-  }
-  if(DEMO)return {...DEMO,src:"Muestra: reporte OWD exportado 17-nov-2026 · meta sin cargar (configura CAL_URL / EJEC_URL)"};
-  return {cal:[],evals:[],hall:[],s5:[],src:"Sin datos — configura los enlaces en CONFIG"};
+  // Todo sale de nuestro repositorio: OWD ejecutadas (Arvolution) + asignación por persona (asignacion/*.xlsx).
+  // Las metas por evaluador = cuántas personas tiene asignadas en cada proceso. Ya no se usa Google Sheets.
+  await repoEstado();
+  const EJ=await fuente("owd","owd_ejecucion.csv","");
+  const EVD=itemsToEvals(EJ.rows);
+  let crono=[],cal=[],asigTxt=" · asignación: sin cargar";
+  try{const A=await asigCargar([],EVD.evals);if(A&&A.rows.length){crono=A.rows;cal=metasDeAsig(A.rows);asigTxt=` · metas y asignación: ${A.de}`}}catch(e){console.warn("asignación",e)}
+  return {cal,...EVD,s5:[],s5ev:[],s5cal:[],crono,src:`OWD: ${EJ.de}${asigTxt}`};
+}
+// metas por evaluador y proceso a partir de la asignación (mismas columnas que tenía la calendarización de Google)
+function metasDeAsig(rows){
+  const M=new Map();
+  for(const r of rows){const k=[r.cd,r.ano,r.mes,norm(r.evaluador),r.proceso].join("|");
+    if(!M.has(k))M.set(k,{cd:r.cd,ano:r.ano,mes:r.mes,nombre:r.evaluador,proceso_a_cargo:r.proceso,meta:0,equipo:""});M.get(k).meta++}
+  return [...M.values()];
 }
 
 /* ---------- utilidades visuales ---------- */
