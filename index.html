@@ -448,7 +448,7 @@ footer{font-size:calc(.8*var(--u));color:var(--mut);display:flex;justify-content
     <div class="panel kpi"><h2>Cumplimiento 5S</h2><div class="val" id="k5">–</div><div class="sub" id="k5s"></div><div class="mbar" id="k5b"><i></i><b></b></div></div>
     <div class="panel kpi"><h2>Promedio 5S</h2><div class="val" id="k4">–</div><div class="sub" id="k4s"></div></div>
     <div class="panel span2"><h2>Cumplimiento por CD</h2><div class="agcards" id="agcards"></div></div>
-    <div class="panel span2" id="patras"><h2 class="hf"><span id="atit">Evaluadores más atrasados vs. calendarización (% a hoy)</span><button class="xb" id="xa">⤢ Ampliar</button></h2><div class="rows" id="atras"></div></div>
+    <div class="panel span2" id="patras"><h2 class="hf"><span id="atit">Evaluadores más atrasados (% de la meta del mes)</span><button class="xb" id="xa">⤢ Ampliar</button></h2><div class="rows" id="atras"></div></div>
   </section>
 
   <section class="view" id="v-owd">
@@ -843,10 +843,10 @@ function render(){
   // ampliado: todos los líderes que aún deben OWD del mes (con scroll); normal: los 6 más atrasados
   const pend=withMeta.filter(p=>p.ej<p.meta);
   $("#v-resumen").classList.toggle("xa",XA);$("#xa").textContent=XA?"⤡ Reducir":"⤢ Ampliar";$("#atras").classList.toggle("scroll",XA);
-  $("#atit").textContent=XA?`Líderes con OWD pendientes del mes — ${pend.length} de ${withMeta.length} · ${pend.reduce((a,p)=>a+p.meta-p.ej,0)} OWD por ejecutar`:"Evaluadores más atrasados vs. calendarización (% a hoy)";
+  $("#atit").textContent=XA?`Líderes con OWD pendientes del mes — ${pend.length} de ${withMeta.length} · ${pend.reduce((a,p)=>a+p.meta-p.ej,0)} OWD por ejecutar`:"Evaluadores más atrasados (% de la meta del mes)";
   setTimeout(ajustarAtras,0);
   $("#atras").innerHTML=withMeta.length?(XA?pend:withMeta).sort((a,b)=>a.gap-b.gap||(b.meta-b.ej)-(a.meta-a.ej)).slice(0,XA?1e9:6).map(p=>
-    bar(p.n,[short(p.agencia),p.pos].filter(Boolean).join(" · "),p.ej,p.meta,`${p.ej} de ${p.meta}`,null,col(p.c,100),`${p.c??0}%`)).join("")
+    bar(p.n,[short(p.agencia),p.pos].filter(Boolean).join(" · "),p.ej,p.meta,`${p.ej} de ${p.meta}`,null,col(p.c,100),`${pct(p.ej,p.meta)??0}%`)).join("")
     :`<div class="empty">Aún no hay meta calendarizada.<br>Llena las semanas (sem1…sem5) en la pestaña <b>Calendarizacion</b><br>y aquí verás quién va atrasado.</div>`;
 
   // vista OWD por evaluador
