@@ -102,6 +102,12 @@ main{flex:1;position:relative;min-height:0}
 .legend span::before{content:"";display:inline-block;width:calc(.8*var(--u));height:calc(.8*var(--u));border-radius:calc(.2*var(--u));margin-right:calc(.35*var(--u));vertical-align:middle;background:var(--c)}
 
 #v-owd{grid-template-columns:2.1fr 1fr;grid-template-rows:1fr}
+#v-resumen.xa{grid-template-columns:1fr!important;grid-template-rows:1fr!important}
+#v-resumen.xa>.panel:not(#patras){display:none}
+#v-resumen.xa #patras{grid-column:1/-1!important;grid-row:1/-1!important;min-height:0}
+#v-resumen.xa #atras{display:grid;grid-template-columns:1fr 1fr;column-gap:calc(3*var(--u));align-content:start;scrollbar-width:thin}
+#v-resumen.xa #xa{border-color:var(--acc);color:var(--acc)}
+@media (max-aspect-ratio: 5/4){#v-resumen.xa #atras{grid-template-columns:1fr}}
 #v-owd.xw{grid-template-columns:1fr!important;grid-template-rows:1fr!important}
 #v-owd.xw>.panel{display:none}
 #v-owd.xw .side{grid-template-columns:1fr!important;grid-template-rows:1fr!important}
@@ -442,7 +448,7 @@ footer{font-size:calc(.8*var(--u));color:var(--mut);display:flex;justify-content
     <div class="panel kpi"><h2>Cumplimiento 5S</h2><div class="val" id="k5">–</div><div class="sub" id="k5s"></div><div class="mbar" id="k5b"><i></i><b></b></div></div>
     <div class="panel kpi"><h2>Promedio 5S</h2><div class="val" id="k4">–</div><div class="sub" id="k4s"></div></div>
     <div class="panel span2"><h2>Cumplimiento por CD</h2><div class="agcards" id="agcards"></div></div>
-    <div class="panel span2"><h2>Evaluadores más atrasados vs. calendarización (% a hoy)</h2><div class="rows" id="atras"></div></div>
+    <div class="panel span2" id="patras"><h2 class="hf"><span id="atit">Evaluadores más atrasados vs. calendarización (% a hoy)</span><button class="xb" id="xa">⤢ Ampliar</button></h2><div class="rows" id="atras"></div></div>
   </section>
 
   <section class="view" id="v-owd">
@@ -718,7 +724,7 @@ function bar(n,sub,val,max,label,expPos,colr,ptxt){
 function setBar(id,p,c,mark){$(id+" i").style.cssText=`width:${Math.min(p||0,100)}%;background:${c}`;const b=$(id+" b");b.style.display=mark==null?"none":"block";if(mark!=null)b.style.left=Math.min(mark,99)+"%"}
 
 /* ---------- estado ---------- */
-let SEL_OP=null, XW=false, VEH=[], VT="camion", XV=false, GRP="UC", DATA=null, AG="Todas", SEL_EV=null, SEL_PR=null, S5P=null, S5A=null, S5S=null, X5=false;
+let XA=false, SEL_OP=null, XW=false, VEH=[], VT="camion", XV=false, GRP="UC", DATA=null, AG="Todas", SEL_EV=null, SEL_PR=null, S5P=null, S5A=null, S5S=null, X5=false;
 const GRUPOS=["Ambos","UC","OL"];
 const esDist=pr=>/^(pre ?ruta|ruta|post ?ruta)\b/.test(norm(pr).replace(/\s*\d+$/,""));
 const grpOK=pr=>GRP==="Ambos"||!pr||(GRP==="UC"?esDist(pr):!esDist(pr));
@@ -834,7 +840,11 @@ function render(){
 
   // evaluadores atrasados
   const withMeta=people.filter(p=>p.meta>0).map(p=>({...p,gap:p.ej-p.exp,c:pct(Math.min(p.ej,p.exp),p.exp)}));
-  $("#atras").innerHTML=withMeta.length?withMeta.sort((a,b)=>a.gap-b.gap).slice(0,6).map(p=>
+  // ampliado: todos los líderes que aún deben OWD del mes (con scroll); normal: los 6 más atrasados
+  const pend=withMeta.filter(p=>p.ej<p.meta);
+  $("#v-resumen").classList.toggle("xa",XA);$("#xa").textContent=XA?"⤡ Reducir":"⤢ Ampliar";$("#atras").classList.toggle("scroll",XA);
+  $("#atit").textContent=XA?`Líderes con OWD pendientes del mes — ${pend.length} de ${withMeta.length} · ${pend.reduce((a,p)=>a+p.meta-p.ej,0)} OWD por ejecutar`:"Evaluadores más atrasados vs. calendarización (% a hoy)";
+  $("#atras").innerHTML=withMeta.length?(XA?pend:withMeta).sort((a,b)=>a.gap-b.gap||(b.meta-b.ej)-(a.meta-a.ej)).slice(0,XA?1e9:6).map(p=>
     bar(p.n,[short(p.agencia),p.pos].filter(Boolean).join(" · "),p.ej,p.meta,`${p.ej} de ${p.meta} · esperado ${Math.round(p.exp)}`,p.exp/p.meta*100,col(p.c,100),`${p.c??0}%`)).join("")
     :`<div class="empty">Aún no hay meta calendarizada.<br>Llena las semanas (sem1…sem5) en la pestaña <b>Calendarizacion</b><br>y aquí verás quién va atrasado.</div>`;
 
@@ -1371,6 +1381,7 @@ function descargarVeh(){
   document.head.appendChild(sc)}
 function avgOfA(e){const vv=e.s.map((v,i)=>e.has[i]?Math.min(v,100):null).filter(x=>x!=null);return vv.length?Math.round(vv.reduce((a,b)=>a+b,0)/vv.length):null}
 $("#xw").addEventListener("click",()=>{XW=!XW;SEL_OP=null;touch();render()});
+$("#xa").addEventListener("click",e=>{e.stopPropagation();XA=!XA;touch();render();$("#atras").scrollTop=0});
 $("#evals").addEventListener("click",e=>{const r=e.target.closest(".row[data-k]");if(!r)return;SEL_OP=SEL_OP===r.dataset.k?null:r.dataset.k;touch();render()});
 $("#opx").addEventListener("click",()=>{SEL_OP=null;touch();render()});
 document.addEventListener("click",e=>{const h=e.target.closest(".h:not(.ins)");if(!h)return;const o=!h.classList.contains("open");
@@ -1407,7 +1418,7 @@ $("#tgAuto").onclick=e=>{e.stopPropagation();AUTO=!AUTO;save("tablero_auto",AUTO
 $("#tgGrp").onclick=e=>{e.stopPropagation()}; // bloqueado en UC
 $("#tgTheme").onclick=e=>{e.stopPropagation();LIGHT=!LIGHT;save("tablero_light",LIGHT);paintToggles()};
 paintToggles();
-setInterval(()=>{if(AUTO&&Date.now()>pausa){if(SEL_OP||SEL_PR||SEL_EV||S5P||S5A||S5S!=null||X5||XV||XW||RX||RMES||Object.values(ACF).some(v=>v!=null)){SEL_OP=null;SEL_PR=null;SEL_EV=null;S5P=null;S5A=null;S5S=null;X5=false;XV=false;XW=false;RX=null;RMES=null;ACF=ACF0();$("#v-acc").scrollTop=0;render()}show(views[(cur+1)%views.length])}},Math.max(CONFIG.ROTATE_SEG,5)*1000);
+setInterval(()=>{if(AUTO&&Date.now()>pausa){if(SEL_OP||SEL_PR||SEL_EV||S5P||S5A||S5S!=null||X5||XV||XW||XA||RX||RMES||Object.values(ACF).some(v=>v!=null)){SEL_OP=null;SEL_PR=null;SEL_EV=null;S5P=null;S5A=null;S5S=null;X5=false;XV=false;XW=false;XA=false;RX=null;RMES=null;ACF=ACF0();$("#v-acc").scrollTop=0;render()}show(views[(cur+1)%views.length])}},Math.max(CONFIG.ROTATE_SEG,5)*1000);
 setInterval(()=>$("#clock").textContent=new Date().toLocaleString("es-CO",{weekday:"long",day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"}),1000);
 
 
