@@ -716,9 +716,9 @@ function ring(p,c,txt){const r=50,C=2*Math.PI*r,v=Math.min(p??0,100)/100;
   ${v>0?`<circle cx="60" cy="60" r="${r}" fill="none" stroke="${c}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${C*v} ${C}" transform="rotate(-90 60 60)"/>`:""}
   <text x="60" y="63" text-anchor="middle" fill="var(--txt)" font-size="25" font-weight="800">${p==null?"–":p+"%"}</text>
   <text x="60" y="82" text-anchor="middle" fill="var(--mut)" font-size="9">${txt}</text></svg>`}
-function bar(n,sub,val,max,label,expPos,colr,ptxt){
+function bar(n,sub,val,max,label,expPos,colr,ptxt,full){
   const w=max>0?Math.min(val/max*100,100):0;
-  return `<div class="row"><div class="n" title="${esc(n)}">${esc(n)}${sub?`<small>${esc(sub)}</small>`:""}</div>
+  return `<div class="row"><div class="n" title="${esc(full||n)}">${esc(n)}${sub?`<small>${esc(sub)}</small>`:""}</div>
   <div class="track"><i style="width:${w}%;background:${colr}"></i><span>${label}</span>${expPos!=null?`<div class="exp" style="left:${Math.min(expPos,99.6)}%"></div>`:""}</div>
   <div class="p" style="color:${colr}">${ptxt}</div></div>`}
 function setBar(id,p,c,mark){$(id+" i").style.cssText=`width:${Math.min(p||0,100)}%;background:${c}`;const b=$(id+" b");b.style.display=mark==null?"none":"block";if(mark!=null)b.style.left=Math.min(mark,99)+"%"}
@@ -846,7 +846,7 @@ function render(){
   $("#atit").textContent=XA?`Líderes con OWD pendientes del mes — ${pend.length} de ${withMeta.length} · ${pend.reduce((a,p)=>a+p.meta-p.ej,0)} OWD por ejecutar`:"Evaluadores más atrasados (% de la meta del mes)";
   setTimeout(ajustarAtras,0);
   $("#atras").innerHTML=withMeta.length?(XA?pend:withMeta).sort((a,b)=>a.gap-b.gap||(b.meta-b.ej)-(a.meta-a.ej)).slice(0,XA?1e9:6).map(p=>
-    bar(p.n,[short(p.agencia),p.pos].filter(Boolean).join(" · "),p.ej,p.meta,`${p.ej} de ${p.meta}`,null,col(p.c,100),`${pct(p.ej,p.meta)??0}%`)).join("")
+    bar(nomCorto(p.n),[short(p.agencia),p.pos].filter(Boolean).join(" · "),p.ej,p.meta,`${p.ej} de ${p.meta}`,null,col(p.c,100),`${pct(p.ej,p.meta)??0}%`,p.n)).join("")
     :`<div class="empty">Aún no hay meta calendarizada.<br>Llena las semanas (sem1…sem5) en la pestaña <b>Calendarizacion</b><br>y aquí verás quién va atrasado.</div>`;
 
   // vista OWD por evaluador
@@ -855,8 +855,8 @@ function render(){
   const maxEj=Math.max(1,...peopleF.map(p=>Math.max(p.ej,p.meta)));
   $("#evals").innerHTML=ord.map(p=>{
     const pk_=p.agencia+"|"+norm(p.n);let r;
-    if(p.meta>0){const c=pct(Math.min(p.ej,p.exp),p.exp);r=bar(p.n,[AG==="Todas"?short(p.agencia):"",p.pos].filter(Boolean).join(" · "),p.ej,p.meta,`${p.ej}/${p.meta}`,p.exp/p.meta*100,col(c,100),`${pct(p.ej,p.meta)??0}%`)}
-    else r=bar(p.n,`${AG==="Todas"?short(p.agencia)+" · ":""}sin meta`,p.ej,maxEj,`${p.ej} ejecutadas`,null,"var(--acc)","—");
+    if(p.meta>0){const c=pct(Math.min(p.ej,p.exp),p.exp);r=bar(nomCorto(p.n),[AG==="Todas"?short(p.agencia):"",p.pos].filter(Boolean).join(" · "),p.ej,p.meta,`${p.ej}/${p.meta}`,p.exp/p.meta*100,col(c,100),`${pct(p.ej,p.meta)??0}%`,p.n)}
+    else r=bar(nomCorto(p.n),`${AG==="Todas"?short(p.agencia)+" · ":""}sin meta`,p.ej,maxEj,`${p.ej} ejecutadas`,null,"var(--acc)","—",p.n);
     return r.replace('<div class="row"',`<div class="row${pk_===SEL_OP?" sel":""}" data-k="${esc(pk_)}"`)}).join("")||`<div class="empty">Sin datos</div>`;
   $("#evals").style.setProperty("--nw","calc(11*var(--u))");$("#evals").style.setProperty("--th","calc(1.55*var(--u))");
   // detalle por evaluador: cronograma (a quién debe evaluar) vs. OWD ejecutadas
@@ -1576,7 +1576,7 @@ const pScore=(s,f)=>{const A=pLt(s).split(" ").filter(x=>x.length>1),B=pLt(f).sp
   const usa=new Set();let m=0;for(const x of A){const j=B.findIndex((y,ix)=>!usa.has(ix)&&tk(x,y));if(j>=0){usa.add(j);m++}}
   if(pNm(s,f))return 10+m;return m>=3?m:0};
 /* nombre corto del evaluador: primer nombre + primer apellido (sirve para 'Nombre Apellido' y 'APELLIDO APELLIDO NOMBRE') */
-const NOMBRES_P=new Set(("adriana alba albeiro alejandra alejandro alexander alexis alfonso alfredo alirio alvaro ana andrea andres angel angela angie anderson antonio arley armando arnulfo arturo beatriz bernardo brayan brian camilo camila carlos carolina catalina cesar christian cristian claudia daniel daniela david diana diego dilan duvan edgar edinson edison eduardo edwin elkin eliana erika esteban fabian fabio felipe fernando francisco gabriel german gerardo gloria gustavo hector heider haider helmer henry hernan humberto ivan jaime jairo javier jefferson jenny yenny jhon jhonatan jhonathan jhonny john johan jonathan jonnathan jorge jose juan julian juliana julio karen kevin laura leonardo lina liliana luis luisa luz manuel marcela marco maria mario martha mauricio miguel milton monica nelson neyder nidyer niger nicolas oscar pablo paola patricia pedro rafael ricardo roberto rodrigo ruben santiago sandra sebastian sergio sneyder stiven steban steven tatiana victor viviana wilmer william willmer wilson yeison yesid yilver yorleny yoiner yuli yohana leidy mayra judith fatima danilo estiven damian").split(" "));
+const NOMBRES_P=new Set(("adriana alba albeiro alejandra alejandro alexander alexis alfonso alfredo alirio alvaro ana andrea andres angel angela angie anderson antonio arley armando arnulfo arturo beatriz bernardo brayan brian camilo camila carlos carolina catalina cesar christian cristian claudia daniel daniela david diana diego dilan duvan edgar edinson edison eduardo edwin elkin eliana erika esteban fabian fabio felipe fernando francisco gabriel german gerardo gloria gustavo hector heider haider helmer henry hernan humberto ivan jaime jairo javier jefferson jenny yenny jhon jhonatan jhonathan jhonny john johan jonathan jonnathan jorge jose juan julian juliana julio karen kevin laura leonardo lina liliana luis luisa luz manuel marcela marco maria mario martha mauricio miguel milton monica nelson neyder nidyer niger nicolas oscar pablo paola patricia pedro rafael ricardo roberto rodrigo ruben santiago sandra sebastian sergio sneyder stiven steban steven tatiana victor viviana wilmer william willmer wilson yeison yesid yilver yorleny yoiner yuli yohana leidy mayra judith fatima danilo estiven damian jimmy jhony naidu miller jair yoiner melissa valentina orlando ferney").split(" "));
 const nTc=w=>w.charAt(0).toUpperCase()+w.slice(1).toLowerCase();
 const nEsN=w=>NOMBRES_P.has(w.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,""));
 function nomCorto(n){const t=String(n||"").replace(/\s+/g," ").trim().split(" ").filter(Boolean);if(t.length<=2)return t.map(nTc).join(" ");
