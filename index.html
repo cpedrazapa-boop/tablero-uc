@@ -803,7 +803,7 @@ function render(){
   for(const p of P.values())p.exp=expOf(p.sem);
   for(const e of EV){const k=e.agencia+"|"+norm(e.evaluador);
     if(!P.has(k))P.set(k,{agencia:e.agencia,n:e.evaluador,pos:e.pos,pilar:e.pilar,sem:[0,0,0,0,0],meta:0,exp:0,ej:0,ejW:[0,0,0,0,0],ok:0,nok:0});
-    const p=P.get(k),w=Math.min(Math.ceil(parseDate(e.fecha).getDate()/7),5);p.ej++;p.ejW[w-1]++;p.ok+=e.ok;p.nok+=e.nok;if(!p.pilar)p.pilar=e.pilar;if(!p.pos&&e.pos)p.pos=e.pos.toLowerCase().replace(/\b\w/g,c=>c.toUpperCase())}
+    const p=P.get(k),w=Math.min(Math.ceil(parseDate(e.fecha).getDate()/7),5);p.ej++;p.ejW[w-1]++;p.ok+=e.ok;p.nok+=e.nok;if(!p.pilar)p.pilar=e.pilar;if(!p.pos&&e.pos)p.pos=e.pos.toLowerCase().replace(/(^|[\s\/(-])(\S)/g,(m,a,c)=>a+c.toUpperCase()).replace(/\b(De|Del|La|Las|Los|Y|E|En)\b/g,w=>w.toLowerCase()).replace(/\bUc\b/g,"UC")}
   return P};
   const P=mkP(calM,EV);
   const PF=SEL_PR?mkP(calM.filter(c=>inPr(c.proceso)),EV.filter(e=>inPr(e.proceso))):P;
@@ -845,10 +845,10 @@ function render(){
   // ampliado: todos los líderes que aún deben OWD del mes (con scroll); normal: los 6 más atrasados
   const pend=withMeta.filter(p=>p.ej<p.meta);
   $("#v-resumen").classList.toggle("xa",XA);$("#xa").textContent=XA?"⤡ Reducir":"⤢ Ampliar";$("#atras").classList.toggle("scroll",XA);
-  $("#atit").textContent=XA?`Líderes con OWD pendientes del mes — ${pend.length} de ${withMeta.length} · ${pend.reduce((a,p)=>a+p.meta-p.ej,0)} OWD por ejecutar`:"Evaluadores más atrasados (% de la meta del mes)";
+  $("#atit").textContent=XA?`Todos los líderes — ${withMeta.length} · ${pend.length} con pendientes · ${pend.reduce((a,p)=>a+p.meta-p.ej,0)} OWD por ejecutar`:"Evaluadores más atrasados (% de la meta del mes)";
   setTimeout(ajustarAtras,0);
-  const varios=new Set((XA?pend:withMeta).map(p=>p.agencia)).size>1;
-  $("#atras").innerHTML=withMeta.length?(XA?pend:withMeta).sort((a,b)=>a.gap-b.gap||(b.meta-b.ej)-(a.meta-a.ej)).slice(0,XA?1e9:6).map(p=>
+  const varios=new Set(withMeta.map(p=>p.agencia)).size>1;
+  $("#atras").innerHTML=withMeta.length?withMeta.sort((a,b)=>(a.ej>=a.meta)-(b.ej>=b.meta)||a.gap-b.gap||(b.meta-b.ej)-(a.meta-a.ej)).slice(0,XA?1e9:6).map(p=>
     bar(nomCorto(p.n),[varios?short(p.agencia):"",p.pos].filter(Boolean).join(" · ")||short(p.agencia),p.ej,p.meta,`${p.ej} de ${p.meta}`,null,col(p.c,100),`${pct(p.ej,p.meta)??0}%`,p.n)).join("")
     :`<div class="empty">Aún no hay meta calendarizada.<br>Llena las semanas (sem1…sem5) en la pestaña <b>Calendarizacion</b><br>y aquí verás quién va atrasado.</div>`;
 
