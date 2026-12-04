@@ -107,6 +107,8 @@ main{flex:1;position:relative;min-height:0}
 #v-resumen.xa #patras{grid-column:1/-1!important;grid-row:1/-1!important;min-height:0}
 #v-resumen.xa #atras{display:grid;grid-template-columns:1fr 1fr;column-gap:calc(2.5*var(--u));row-gap:calc(.45*var(--u));align-content:start;scrollbar-width:thin}
 #v-resumen.xa #xa{border-color:var(--acc);color:var(--acc)}
+#v-resumen.xa #atras .row{grid-template-columns:calc(11.5*var(--u)) 1fr calc(3.4*var(--u));gap:calc(.6*var(--u))}
+#v-resumen.xa #atras .row .p{text-align:left;font-size:calc(1.2*var(--u))}
 @media (max-aspect-ratio: 5/4){#v-resumen.xa #atras{grid-template-columns:1fr}}
 #v-owd.xw{grid-template-columns:1fr!important;grid-template-rows:1fr!important}
 #v-owd.xw>.panel{display:none}
@@ -845,8 +847,9 @@ function render(){
   $("#v-resumen").classList.toggle("xa",XA);$("#xa").textContent=XA?"⤡ Reducir":"⤢ Ampliar";$("#atras").classList.toggle("scroll",XA);
   $("#atit").textContent=XA?`Líderes con OWD pendientes del mes — ${pend.length} de ${withMeta.length} · ${pend.reduce((a,p)=>a+p.meta-p.ej,0)} OWD por ejecutar`:"Evaluadores más atrasados (% de la meta del mes)";
   setTimeout(ajustarAtras,0);
+  const varios=new Set((XA?pend:withMeta).map(p=>p.agencia)).size>1;
   $("#atras").innerHTML=withMeta.length?(XA?pend:withMeta).sort((a,b)=>a.gap-b.gap||(b.meta-b.ej)-(a.meta-a.ej)).slice(0,XA?1e9:6).map(p=>
-    bar(nomCorto(p.n),[short(p.agencia),p.pos].filter(Boolean).join(" · "),p.ej,p.meta,`${p.ej} de ${p.meta}`,null,col(p.c,100),`${pct(p.ej,p.meta)??0}%`,p.n)).join("")
+    bar(nomCorto(p.n),[varios?short(p.agencia):"",p.pos].filter(Boolean).join(" · ")||short(p.agencia),p.ej,p.meta,`${p.ej} de ${p.meta}`,null,col(p.c,100),`${pct(p.ej,p.meta)??0}%`,p.n)).join("")
     :`<div class="empty">Aún no hay meta calendarizada.<br>Llena las semanas (sem1…sem5) en la pestaña <b>Calendarizacion</b><br>y aquí verás quién va atrasado.</div>`;
 
   // vista OWD por evaluador
@@ -1391,8 +1394,9 @@ function ajustarAtras(){
   const n=a.querySelectorAll(".row").length;if(!n||!u)return;
   let best=null;
   for(const c of [2,3,4]){if(c>2&&n<=c*3)break;
-    for(let f=1;f>=.5;f-=.04){a.style.gridTemplateColumns=`repeat(${c},1fr)`;a.style.setProperty("--u",(u*f)+"px");
-      if(a.scrollHeight<=a.clientHeight+1){if(!best||f>best.f+.001)best={c,f};break}}}
+    for(let f=1.25;f>=.5;f-=.04){a.style.gridTemplateColumns=`repeat(${c},1fr)`;a.style.setProperty("--u",(u*f)+"px");
+      const tr=a.querySelector(".row .track"),ok=a.scrollHeight<=a.clientHeight+1&&a.scrollWidth<=a.clientWidth+1&&tr&&tr.getBoundingClientRect().width>=9*u*f;
+      if(ok){if(!best||f>best.f+.001)best={c,f};break}}}
   if(!best)best={c:4,f:.5};
   a.style.gridTemplateColumns=`repeat(${best.c},1fr)`;a.style.setProperty("--u",(u*best.f)+"px");
 }
