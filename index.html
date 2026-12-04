@@ -105,7 +105,7 @@ main{flex:1;position:relative;min-height:0}
 #v-resumen.xa{grid-template-columns:1fr!important;grid-template-rows:1fr!important}
 #v-resumen.xa>.panel:not(#patras){display:none}
 #v-resumen.xa #patras{grid-column:1/-1!important;grid-row:1/-1!important;min-height:0}
-#v-resumen.xa #atras{display:grid;grid-template-columns:1fr 1fr;column-gap:calc(3*var(--u));align-content:start;scrollbar-width:thin}
+#v-resumen.xa #atras{display:grid;grid-template-columns:1fr 1fr;column-gap:calc(2.5*var(--u));row-gap:calc(.45*var(--u));align-content:start;scrollbar-width:thin}
 #v-resumen.xa #xa{border-color:var(--acc);color:var(--acc)}
 @media (max-aspect-ratio: 5/4){#v-resumen.xa #atras{grid-template-columns:1fr}}
 #v-owd.xw{grid-template-columns:1fr!important;grid-template-rows:1fr!important}
@@ -844,6 +844,7 @@ function render(){
   const pend=withMeta.filter(p=>p.ej<p.meta);
   $("#v-resumen").classList.toggle("xa",XA);$("#xa").textContent=XA?"⤡ Reducir":"⤢ Ampliar";$("#atras").classList.toggle("scroll",XA);
   $("#atit").textContent=XA?`Líderes con OWD pendientes del mes — ${pend.length} de ${withMeta.length} · ${pend.reduce((a,p)=>a+p.meta-p.ej,0)} OWD por ejecutar`:"Evaluadores más atrasados vs. calendarización (% a hoy)";
+  setTimeout(ajustarAtras,0);
   $("#atras").innerHTML=withMeta.length?(XA?pend:withMeta).sort((a,b)=>a.gap-b.gap||(b.meta-b.ej)-(a.meta-a.ej)).slice(0,XA?1e9:6).map(p=>
     bar(p.n,[short(p.agencia),p.pos].filter(Boolean).join(" · "),p.ej,p.meta,`${p.ej} de ${p.meta} · esperado ${Math.round(p.exp)}`,p.exp/p.meta*100,col(p.c,100),`${p.c??0}%`)).join("")
     :`<div class="empty">Aún no hay meta calendarizada.<br>Llena las semanas (sem1…sem5) en la pestaña <b>Calendarizacion</b><br>y aquí verás quién va atrasado.</div>`;
@@ -1382,6 +1383,20 @@ function descargarVeh(){
 function avgOfA(e){const vv=e.s.map((v,i)=>e.has[i]?Math.min(v,100):null).filter(x=>x!=null);return vv.length?Math.round(vv.reduce((a,b)=>a+b,0)/vv.length):null}
 $("#xw").addEventListener("click",()=>{XW=!XW;SEL_OP=null;touch();render()});
 $("#xa").addEventListener("click",e=>{e.stopPropagation();XA=!XA;touch();render();$("#atras").scrollTop=0});
+// Ampliado: acomoda a todos los líderes en una sola pantalla (prueba 2-4 columnas y reduce la letra lo justo)
+function ajustarAtras(){
+  const a=$("#atras");if(!a)return;
+  if(!XA){a.style.removeProperty("--u");a.style.removeProperty("grid-template-columns");return}
+  a.style.removeProperty("--u");const pr=document.createElement("div");pr.style.cssText="position:absolute;width:var(--u)";a.appendChild(pr);const u=pr.getBoundingClientRect().width;pr.remove();
+  const n=a.querySelectorAll(".row").length;if(!n||!u)return;
+  let best=null;
+  for(const c of [2,3,4]){if(c>2&&n<=c*3)break;
+    for(let f=1;f>=.5;f-=.04){a.style.gridTemplateColumns=`repeat(${c},1fr)`;a.style.setProperty("--u",(u*f)+"px");
+      if(a.scrollHeight<=a.clientHeight+1){if(!best||f>best.f+.001)best={c,f};break}}}
+  if(!best)best={c:4,f:.5};
+  a.style.gridTemplateColumns=`repeat(${best.c},1fr)`;a.style.setProperty("--u",(u*best.f)+"px");
+}
+addEventListener("resize",()=>{if(XA)ajustarAtras()});
 $("#evals").addEventListener("click",e=>{const r=e.target.closest(".row[data-k]");if(!r)return;SEL_OP=SEL_OP===r.dataset.k?null:r.dataset.k;touch();render()});
 $("#opx").addEventListener("click",()=>{SEL_OP=null;touch();render()});
 document.addEventListener("click",e=>{const h=e.target.closest(".h:not(.ins)");if(!h)return;const o=!h.classList.contains("open");
