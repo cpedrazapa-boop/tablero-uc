@@ -49,6 +49,10 @@ def sesion():
         except Exception:
             j = None
         ultimo = f"login campo={campo} -> HTTP {r.status_code} · claves respuesta {claves[:8]}"
+        if campo == "email":  # diagnóstico sin valores: nombres de cookies, cabeceras y mensaje
+            log(f"  cookies: {sorted(s.cookies.keys())} · set-cookie: {'set-cookie' in {k.lower() for k in r.headers}} · tipo: {r.headers.get('content-type','')} · largo: {len(r.content)}")
+            if isinstance(j, dict) and j.get("message"):
+                log(f"  mensaje: {str(j.get('message'))[:160]}")
         log(ultimo)
         if r.status_code in (200, 201):
             # si la respuesta trae un token, úsalo como Bearer (además de la cookie)
@@ -61,7 +65,7 @@ def sesion():
             if tok:
                 s.headers["Authorization"] = "Bearer " + tok
             chk = s.get(BASE + "/api/v1/users", timeout=60)
-            log(f"verificación de sesión -> HTTP {chk.status_code}")
+            log(f"verificación de sesión -> HTTP {chk.status_code} · {(chk.text or '')[:160]!r}")
             # el login ya respondió 200: si la verificación falla por un error del servidor de Arvolution (5xx),
             # se sigue igual; la descarga del reporte confirma si la sesión sirve
             if chk.status_code == 200 or chk.status_code >= 500:
