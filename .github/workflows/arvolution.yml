@@ -1,47 +1,85 @@
 name: Actualizar OWD desde Arvolution
 
+# GitHub no cumple bien los horarios cortos (*/15): a veces corre 2-3 veces al día.
+# Por eso: cada disparo programado arranca un "bucle" que actualiza cada 15 min durante ~5 h 45 min,
+# y mientras corre, el siguiente disparo queda en cola para tomar el relevo.
+# El botón ⚡ (workflow_dispatch) corre una actualización suelta al instante, aparte del bucle.
 on:
   schedule:
-    - cron: "4,19,34,49 * * * *"   # cada 15 min con tu usuario de Arvolution (GitHub a veces lo retrasa unos minutos)
-  workflow_dispatch:               # a mano: botón ⚡ del tablero (con token) o "Run workflow" (tarda 1-2 min)
+    - cron: "7 * * * *"
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: "ahora = una actualización · bucle = arrancar el ciclo de cada 15 min"
+        default: "ahora"
+        type: choice
+        options: [ahora, bucle]
 
 permissions:
   contents: write
 
-concurrency:
-  group: arvolution-sync
-  cancel-in-progress: false
-
 jobs:
-  sync:
+  bucle:
+    if: github.event_name == 'schedule' || inputs.modo == 'bucle'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 355
+    concurrency:
+      group: arvolution-bucle
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - run: pip install --quiet requests openpyxl pandas
+      - name: Actualizar cada 15 minutos (5:00 a. m. a 10:00 p. m. hora Colombia)
+        env:
+          ARVOLUTION_EMAIL: ${{ secrets.ARVOLUTION_EMAIL }}
+          ARVOLUTION_PASSWORD: ${{ secrets.ARVOLUTION_PASSWORD }}
+        run: |
+          git config user.name "tablero-bot"
+          git config user.email "tablero-bot@users.noreply.github.com"
+          fin=$((SECONDS + 340*60))
+          while [ $SECONDS -lt $fin ]; do
+            h=$(TZ=America/Bogota date +%H)
+            if [ "$h" -ge 5 ] && [ "$h" -lt 22 ]; then
+              git fetch -q origin main && git reset -q --hard origin/main
+              python sync/arvolution_sync.py --solo owd || echo "falló esta vuelta, se reintenta en 15 min"
+              git add data/
+              if ! git diff --cached --quiet; then
+                git commit -q -m "Datos OWD $(TZ=America/Bogota date '+%Y-%m-%d %H:%M')"
+                git push -q || { git fetch -q origin main && git rebase -q origin/main && git push -q; } || echo "no se pudo publicar esta vuelta"
+              fi
+            else
+              echo "Fuera de horario ($h h), no se consulta Arvolution"
+            fi
+            sleep $(( 900 - ($(date +%s) % 900) + 60 ))
+          done
 
-      - name: Dependencias
-        run: pip install --quiet requests openpyxl pandas
-
+  ahora:
+    if: github.event_name == 'workflow_dispatch' && inputs.modo != 'bucle'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: arvolution-ahora
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install --quiet requests openpyxl pandas
       - name: Descargar reporte OWD de Arvolution
         env:
           ARVOLUTION_EMAIL: ${{ secrets.ARVOLUTION_EMAIL }}
           ARVOLUTION_PASSWORD: ${{ secrets.ARVOLUTION_PASSWORD }}
         run: python sync/arvolution_sync.py --solo owd
-
       - name: Publicar datos
-        if: always()
         run: |
           git config user.name "tablero-bot"
           git config user.email "tablero-bot@users.noreply.github.com"
           git add data/
-          if git diff --cached --quiet; then
-            echo "Sin cambios en los datos"
-          else
-            git commit -m "Datos OWD $(TZ=America/Bogota date '+%Y-%m-%d %H:%M')"
-            git pull --rebase --quiet || true
-            git push
-          fi
+          if git diff --cached --quiet; then echo "Sin cambios"; exit 0; fi
+          git commit -q -m "Datos OWD $(TZ=America/Bogota date '+%Y-%m-%d %H:%M') (⚡)"
+          for i in 1 2 3; do git push -q && exit 0; git fetch -q origin main; git rebase -q origin/main || { git rebase --abort; git reset -q --soft origin/main; git commit -q -m "Datos OWD (⚡)"; }; done
+          exit 1
