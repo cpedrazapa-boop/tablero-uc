@@ -62,7 +62,9 @@ def sesion():
                 s.headers["Authorization"] = "Bearer " + tok
             chk = s.get(BASE + "/api/v1/users", timeout=60)
             log(f"verificación de sesión -> HTTP {chk.status_code}")
-            if chk.status_code == 200:
+            # el login ya respondió 200: si la verificación falla por un error del servidor de Arvolution (5xx),
+            # se sigue igual; la descarga del reporte confirma si la sesión sirve
+            if chk.status_code == 200 or chk.status_code >= 500:
                 return s
         if r.status_code in (401, 403) and campo == "email":
             # credenciales rechazadas con el campo correcto: no seguir probando
