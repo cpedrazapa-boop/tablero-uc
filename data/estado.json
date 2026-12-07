@@ -8,6 +8,6 @@
    "owd": 1067
   }
  },
- "ultimo_intento": "2026-12-07T11:16:01-05:00",
+ "ultimo_intento": "2026-12-07T11:31:00-05:00",
  "error_sesion": "no se pudo iniciar sesión en Arvolution (login campo=user -> HTTP 422 · claves respuesta ['message', 'type'])"
 }
