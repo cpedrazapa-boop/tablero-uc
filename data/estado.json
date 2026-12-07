@@ -1,13 +1,14 @@
 {
  "fuentes": {
   "owd": {
-   "ok": true,
+   "ok": false,
    "actualizado": "2026-12-07T11:06:41-05:00",
    "segundos": 307,
    "filas": 24921,
-   "owd": 1067
+   "owd": 1067,
+   "error": "/api/v1/owd/excel: HTTP 401",
+   "intento": "2026-12-07T11:48:37-05:00"
   }
  },
- "ultimo_intento": "2026-12-07T11:31:00-05:00",
- "error_sesion": "no se pudo iniciar sesión en Arvolution (login campo=user -> HTTP 422 · claves respuesta ['message', 'type'])"
+ "ultimo_intento": "2026-12-07T11:48:37-05:00"
 }
