@@ -1341,7 +1341,16 @@ $("#rfpan").addEventListener("click",e=>{touch();const q=e.target.closest("[data
   rutSave();rutPanel();renderRut()});
 $("#v-rut").addEventListener("click",e=>{const t=e.target.closest("td.nm[data-rut]");if(!t)return;ACF=ACF0();ACF.rut=t.dataset.rut;show("acc");touch()});
 
+/* Si se publica una versión nueva del tablero, las pantallas que lo tienen abierto se recargan solas
+   (antes solo se actualizaban los datos y el código viejo seguía corriendo hasta un Ctrl+F5). */
+const APP_VER="2026-12-27-1";
+async function revisarVersion(){
+  if(!location.protocol.startsWith("http"))return;
+  try{const r=await fetch(location.pathname+"?ver="+Date.now(),{cache:"no-store"});if(!r.ok)return;
+    const m=(await r.text()).match(/const APP_VER="([^"]+)"/);if(m&&m[1]!==APP_VER)location.reload()}catch(e){}
+}
 async function refresh(){
+  revisarVersion();
   try{DATA=await loadData();render();try{localStorage.setItem("tablero_owd",JSON.stringify(DATA))}catch(e){}
     $("#dot").classList.remove("off");$("#err").style.display="none";
     $("#upd").textContent=new Date().toLocaleTimeString("es-CO",{hour:"2-digit",minute:"2-digit"});
