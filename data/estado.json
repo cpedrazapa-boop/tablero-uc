@@ -8,5 +8,6 @@
    "owd": 1874
   }
  },
- "ultimo_intento": "2026-12-28T11:16:37-05:00"
+ "ultimo_intento": "2026-12-28T11:31:00-05:00",
+ "error_sesion": "HTTPSConnectionPool(host='dpo.arvolution.com', port=443): Read timed out. (read timeout=60)"
 }
