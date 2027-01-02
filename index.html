@@ -415,6 +415,10 @@ footer{font-size:calc(.8*var(--u));color:var(--mut);display:flex;justify-content
 #ghdlg .ghbtn button.on{background:var(--acc);border-color:var(--acc);color:#fff}#ghdlg .ghnota{color:var(--mut);font-size:13px;margin:10px 0 0}
 .mesb{font:inherit;font-size:.85em;background:transparent;color:var(--mut);border:1px solid var(--line);border-radius:6px;padding:0 .4em;cursor:pointer;line-height:1.4}
 .mesb:hover:not([disabled]){color:var(--acc);border-color:var(--acc)}.mesb[disabled]{opacity:.3;cursor:default}
+.psemr{display:flex;gap:calc(.5*var(--u));flex-wrap:wrap;margin:calc(.2*var(--u)) 0 calc(.4*var(--u))}
+.psem{font-size:calc(.85*var(--u));padding:calc(.15*var(--u)) calc(.6*var(--u));border-radius:999px;border:1px solid var(--line);color:var(--mut)}
+.psem b{color:var(--txt)}.psem.ok{border-color:var(--ok);color:var(--ok)}.psem.ok b{color:var(--ok)}
+.psem.act{border-color:var(--acc);color:var(--acc)}.psem.bad{border-color:var(--bad);color:var(--bad)}.psem.bad b{color:var(--bad)}
 #forzar,#rayo{font:inherit;font-size:calc(1.1*var(--u));font-weight:800;line-height:1;background:transparent;color:var(--txt);border:1px solid var(--line);border-radius:999px;width:calc(2*var(--u));height:calc(2*var(--u));margin-left:calc(.4*var(--u));cursor:pointer;padding:0}
 #forzar:hover,#rayo:hover{border-color:var(--acc);color:var(--acc)}
 #forzar.girando,#rayo.girando{animation:gira 1s linear infinite;pointer-events:none}
@@ -777,11 +781,14 @@ function render(){
   const EV=d.evals.filter(e=>{const f=parseDate(e.fecha);return f&&f.getFullYear()===Y&&f.getMonth()===M&&(CONFIG.CONTAR_REACTIVAS||norm(e.tipo)!=="reactiva")&&grpOK(e.proceso)});
   // calendario → filas del mes {agencia, evaluador, proceso, meta, sem[5]}
   const wkShare=[1,2,3,4,5].map(w=>weekLen(w)/dim);
+  // Calendarización en 3 semanas: la meta del mes se pide en partes iguales en la semana 1 (días 1-7), 2 (8-14) y 3 (15-21);
+  // lo que no divide exacto va a las primeras semanas (7 → 3·2·2). Del día 22 al fin de mes no se espera nada nuevo (ponerse al día).
+  const sem3=m=>{m=Math.round(m);const b=Math.floor(m/3),r=m%3;return [b+(r>0?1:0),b+(r>1?1:0),b,0,0]};
   const calM=[];
   for(const c of d.cal){
     if(c.nombre!==undefined){ // formato "Calendarización Metas": una fila por persona × proceso × mes
       if(num(c.ano||c.anio)!==Y||num(c.mes)!==M+1||!c.nombre)continue;
-      const m=num(c.meta); calM.push({agencia:c.cd,evaluador:c.nombre,proceso:String(c.proceso_a_cargo||"").replace(/\s*\d+$/,""),meta:m,sem:wkShare.map(f=>m*f),pos:c.equipo&&c.equipo!=="Sin Equipo"?c.equipo:"",pilar:""});
+      const m=num(c.meta); calM.push({agencia:c.cd,evaluador:c.nombre,proceso:String(c.proceso_a_cargo||"").replace(/\s*\d+$/,""),meta:m,sem:sem3(m),pos:c.equipo&&c.equipo!=="Sin Equipo"?c.equipo:"",pilar:""});
     }else if(c.evaluador){ // formato semanal sem1..sem5
       const s=S_KEYS.map((_,i)=>num(c["sem"+(i+1)]));let m=s.reduce((a,b)=>a+b,0);
       if(!m&&num(c.meta_mes))m=num(c.meta_mes);
@@ -875,7 +882,12 @@ function render(){
     const fd=f=>{const x=parseDate(f);return x?x.getDate()+"-"+MESES[x.getMonth()].slice(0,3):""};
     const cr=(d.crono||[]).filter(r=>num(r.mes)===M+1&&num(r.ano||r.anio)===Y&&r.cd===p.agencia&&norm(r.evaluador)===norm(p.n)&&grpOK(r.proceso)&&inPr(r.proceso));
     const evs=EV.filter(e=>e.agencia===p.agencia&&norm(e.evaluador)===norm(p.n)&&inPr(e.proceso)).sort((a,b)=>parseDate(a.fecha)-parseDate(b.fecha));
-    const calP={};calM.filter(c=>c.agencia===p.agencia&&norm(c.evaluador)===norm(p.n)).forEach(c=>{const k=prk(c.proceso);calP[k]=(calP[k]||0)+c.meta});
+    const calP={},calS={};calM.filter(c=>c.agencia===p.agencia&&norm(c.evaluador)===norm(p.n)).forEach(c=>{const k=prk(c.proceso);calP[k]=(calP[k]||0)+c.meta;calS[k]=(calS[k]||[0,0,0,0,0]).map((v,i)=>v+(c.sem[i]||0))});
+    // plan semanal del proceso: "Sem 1: 1/2 · Sem 2: 0/2 · Sem 3: 0/2" (hechas en esa semana / pedidas)
+    const planSem=(k,ev)=>{const S=calS[k];if(!S)return "";const wk=e=>{const x=parseDate(e.fecha);return x?Math.min(Math.ceil(x.getDate()/7),4):0};
+      const h=[0,0,0,0,0];ev.forEach(e=>{const w=wk(e);if(w)h[w-1]++});
+      const t=[0,1,2].map(i=>{const ok=h[i]>=S[i],act=i+1===curW;return `<span class="psem${ok?" ok":act?" act":i+1<curW?" bad":""}" title="Semana ${i+1} (días ${i*7+1}-${i*7+7})">Sem ${i+1}: <b>${h[i]}</b>/${S[i]}</span>`}).join("");
+      return `<div class="psemr">${t}${h[3]?`<span class="psem" title="Del día 22 en adelante">Sem 4+: <b>${h[3]}</b></span>`:""}</div>`};
     const G={};const g=(proc)=>{const k=prk(proc);return G[k]=G[k]||{n:String(proc).replace(/\s*\d+$/,""),meta:null,plan:[],ev:[]}};
     cr.forEach(r=>{const o=g(r.proceso);o.meta=Math.max(o.meta??0,num(r.meta));if(String(r.evaluado||"").trim())o.plan.push({n:r.evaluado.trim(),w:r.semana,c:String(r.cargo||"").trim()})});
     evs.forEach(e=>g(e.proceso).ev.push(e));
@@ -894,7 +906,7 @@ function render(){
           :`<span class="ch pend">○ ${esc(x.n)}${cg(x)}${x.w?" · Sem "+esc(x.w):""}</span>`).join("")
         +out.map(e=>`<span class="ch outc" title="${cr.length?"Evaluado fuera del cronograma":"OWD ejecutada"}">${cr.length?"+ ":"✓ "}${esc(e.evaluado)} · ${fd(e.fecha)}</span>`).join("");
       const falta=Math.max(mt-ej,0);
-      return{s:falta*100+plan.filter(x=>!x.e).length,h:`<div class="opb"><div class="oph"><b>${esc(o.n)}</b><span>${mt?`${ej}/${mt} ejecutadas${falta?` · faltan ${falta}`:" · cumplido"}`:`${ej} ejecutada${ej>1?"s":""} · sin meta en calendario`}</span></div><div class="opc">${chips||`<span class="ch pend">sin nombres en el cronograma</span>`}</div></div>`}}).filter(Boolean);
+      return{s:falta*100+plan.filter(x=>!x.e).length,h:`<div class="opb"><div class="oph"><b>${esc(o.n)}</b><span>${mt?`${ej}/${mt} ejecutadas${falta?` · faltan ${falta}`:" · cumplido"}`:`${ej} ejecutada${ej>1?"s":""} · sin meta en calendario`}</span></div>${mt?planSem(k,o.ev):""}<div class="opc">${chips||`<span class="ch pend">sin nombres en el cronograma</span>`}</div></div>`}}).filter(Boolean);
     blocks.sort((a,b)=>b.s-a.s);
     $("#optit").textContent=`${p.n}`+(SEL_PR?` · ${prName[SEL_PR]||SEL_PR}`:"");
     $("#opsum").innerHTML=(tMetaP?`<b>${tEjC}</b> de <b>${tMetaP}</b> ya evaluados · faltan <b>${tMetaP-tEjC}</b>`:`Sin meta en la calendarización`)
@@ -1343,7 +1355,7 @@ $("#v-rut").addEventListener("click",e=>{const t=e.target.closest("td.nm[data-ru
 
 /* Si se publica una versión nueva del tablero, las pantallas que lo tienen abierto se recargan solas
    (antes solo se actualizaban los datos y el código viejo seguía corriendo hasta un Ctrl+F5). */
-const APP_VER="2026-12-27-1";
+const APP_VER="2027-01-02-1";
 async function revisarVersion(){
   if(!location.protocol.startsWith("http"))return;
   try{const r=await fetch(location.pathname+"?ver="+Date.now(),{cache:"no-store"});if(!r.ok)return;
@@ -1536,13 +1548,16 @@ function asigEvaluador(n,cd,cands){
   return best&&!tie&&(bs>=Math.min(2,A.length)||(bs>=1&&con1===1))?best:n;
 }
 function asigNormalizar(rows,cal,evals){
-  const Yd=(()=>{const ds=evals.map(e=>parseDate(e.fecha)).filter(Boolean);return ds.length?new Date(Math.max(...ds)).getFullYear():new Date().getFullYear()})();
+  // año de las filas que no lo traen: el del dato más reciente, o el anterior si ese mes todavía no llega
+  // (ej. en enero de 2027, una asignación de "noviembre" es de 2026)
+  const ref=(()=>{const ds=evals.map(e=>parseDate(e.fecha)).filter(Boolean);return ds.length?new Date(Math.max(...ds)):new Date()})();
+  const anoDe=mes=>mes>ref.getMonth()+1?ref.getFullYear()-1:ref.getFullYear();
   const cands=asigCands(cal,evals);
   const sinCd=rows.filter(r=>!r.cd);if(sinCd.length){const cd=asigDetectarCd(sinCd,cands);sinCd.forEach(r=>r.cd=cd)}
   const out=[];
   for(const cd of new Set(rows.map(r=>r.cd))){
     const Rc=rows.filter(r=>r.cd===cd);const mapa=asigResolverCortos([...new Set(Rc.filter(r=>r.corto).map(r=>r.evaluador))],cd,cands);
-    for(const r of Rc)out.push({...r,ano:r.ano||Yd,evaluador:r.corto?(mapa[r.evaluador]||r.evaluador):asigEvaluador(r.evaluador,cd,cands)});
+    for(const r of Rc)out.push({...r,ano:r.ano||anoDe(num(r.mes)),evaluador:r.corto?(mapa[r.evaluador]||r.evaluador):asigEvaluador(r.evaluador,cd,cands)});
   }
   return out;
 }
